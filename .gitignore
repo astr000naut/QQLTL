@@ -1,0 +1,11 @@
+# dữ liệu thật và bí mật
+data/
+*.db
+*.db-wal
+*.db-shm
+.env
+node_modules/
+# ảnh chụp thử
+*.png
+.claude/
+*.shot

@@ -1,0 +1,13 @@
+{
+  "name": "theo-doi-ho-so",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Theo dõi hồ sơ – Node.js + SQLite, không phụ thuộc thư viện ngoài",
+  "main": "server.js",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js",
+    "reset-admin": "node server.js --reset-admin"
+  }
+}
