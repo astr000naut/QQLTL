@@ -50,7 +50,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
   let chk = await ok('apiKiemTraNhap', A, SAMPLE);
   assert.deepEqual(chk.errors, []);
   assert.deepEqual(chk.stats, { phong: 2, doi: 3, canBo: 5, chuyenDe: 3, phanCong: 4 });
-  assert.ok(chk.warnings.some((w) => /CĐ-03.*chưa có người/.test(w.msg)), 'phải cảnh báo CĐ-03 chưa có người');
+  assert.ok(chk.warnings.some((w) => /CĐ-03.*chưa có cán bộ/.test(w.msg)), 'phải cảnh báo CĐ-03 chưa có người');
   step('kiểm tra nhập: file hợp lệ, có cảnh báo chuyên đề chưa có người');
 
   // Nhập Excel: các loại lỗi
@@ -69,7 +69,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
   assert.match(msgs, /Có phải "Phạm Dũng"\?/);
   assert.match(msgs, /Vai trò "Giám sát"/);
   assert.match(msgs, /Mã "CĐ-01" bị trùng/);
-  await bad('apiGhiNhap', /Còn \d+ lỗi/, A, E);
+  await bad('apiGhiNhap', /còn \d+ lỗi/, A, E);
   assert.equal((await ok('apiTaiDuLieu', A)).pb.length, 0);
   step('kiểm tra nhập: bắt đủ các loại lỗi, không ghi khi còn lỗi');
 
@@ -123,7 +123,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
   d = await ok('apiTaiDuLieu', A);
   const c10 = d.cd.find((c) => c.ma === 'CĐ-10');
   assert.deepEqual(c10.dois, [id('Đội 2'), id('Đội 1')]); assert.equal(c10.pc.length, 2);
-  await bad('apiLuuChuyenDe', /ít nhất một đội/, A, d.ver, { ma: 'CĐ-11', ten: 'X', dois: [], pc: [] });
+  await bad('apiLuuChuyenDe', /chọn đội chủ trì/, A, d.ver, { ma: 'CĐ-11', ten: 'X', dois: [], pc: [] });
   await bad('apiLuuChuyenDe', /hai lần/, A, d.ver, { ma: 'CĐ-11', ten: 'X', dois: [id('Đội 1')], pc: [{ cb: an1.id, vt: 'c' }, { cb: an1.id, vt: 'p' }] });
   await bad('apiLuuChuyenDe', /đã được dùng/, A, d.ver, { ma: 'CĐ-01', ten: 'X', dois: [id('Đội 1')], pc: [] });
   r = await ok('apiLuuChuyenDe', A, d.ver, { id: c10.id, ma: 'CĐ-10', ten: 'Chuyên đề mười (sửa)', dois: [id('Đội 1')], pc: [{ cb: an1.id, vt: 'c' }] });
@@ -151,7 +151,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
   step('xóa cán bộ (phân công xóa theo), xóa chuyên đề');
 
   // Nhật ký, sao lưu, mật khẩu khách
-  const lg = await ok('apiNhatKy', A); assert.ok(lg.length > 5 && lg.some((x) => x.a === 'Nhập Excel') && lg.some((x) => x.a === 'Chuyển cán bộ'));
+  const lg = await ok('apiNhatKy', A); assert.ok(lg.length > 5 && lg.some((x) => x.a === 'Nhập dữ liệu từ Excel') && lg.some((x) => x.a === 'Chuyển cán bộ'));
   const bk = await ok('apiSaoLuu', A); assert.equal(Buffer.from(bk.b64, 'base64').subarray(0, 15).toString(), 'SQLite format 3');
   await bad('apiDatMatKhauKhach', /ít nhất 8/, A, 'abc');
   await ok('apiDatMatKhauKhach', A, 'KhachMoi2026');

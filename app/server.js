@@ -216,14 +216,14 @@ function parseImport(d) {
     if (!p) { p = { ten: tenP, vt: vt || '', dois: [] }; pbs.set(norm(tenP), p); } else if (!p.vt && vt) p.vt = vt;
     if (!tenD) continue;
     const key = norm(tenD), ex = dois.get(key);
-    if (ex) { err('Cơ cấu', r, 'Đội "' + tenD + '" bị trùng' + (ex.phong !== p ? ' (đã có trong ' + ex.phong.ten + '). Tên đội không được trùng giữa các phòng, hãy đặt tên khác nhau.' : '.')); continue; }
+    if (ex) { err('Cơ cấu', r, 'Đội "' + tenD + '" bị trùng' + (ex.phong !== p ? ' (đã có trong ' + ex.phong.ten + '). Tên đội không được trùng giữa các phòng, vui lòng đặt tên khác nhau.' : '.')); continue; }
     const o = { ten: tenD, phong: p, cbs: new Map(), r }; dois.set(key, o); p.dois.push(o);
   }
-  if (!pbs.size) err('Cơ cấu', 1, 'Sheet "Cơ cấu" chưa có dữ liệu.');
+  if (!pbs.size) err('Cơ cấu', 1, 'Trang tính "Cơ cấu" chưa có dữ liệu.');
   const doiNames = [...dois.values()].map((x) => x.ten);
   const findDoi = (sheet, r, name) => {
     const o = dois.get(norm(name));
-    if (!o) { const s = suggest(name, doiNames); err(sheet, r, 'Không có đội "' + name + '" trong sheet Cơ cấu.' + (s ? ' Có phải "' + s + '"?' : '')); }
+    if (!o) { const s = suggest(name, doiNames); err(sheet, r, 'Không có đội "' + name + '" trong trang tính Cơ cấu.' + (s ? ' Có phải "' + s + '"?' : '')); }
     return o;
   };
 
@@ -261,7 +261,7 @@ function parseImport(d) {
     if (!ma && !ten) continue;
     const cd = cds.get(norm(ma));
     if (!cd) { const s = suggest(ma, [...cds.values()].map((x) => x.ma)); err('Phân công', r, 'Không có chuyên đề mã "' + ma + '".' + (s ? ' Có phải "' + s + '"?' : '')); continue; }
-    if (!ten) { warn('Phân công', r, 'Chuyên đề ' + cd.ma + ' có dòng chưa ghi người phụ trách.'); continue; }
+    if (!ten) { warn('Phân công', r, 'Chuyên đề ' + cd.ma + ' có dòng chưa ghi họ tên cán bộ.'); continue; }
     const vt = parseVaiTro(vtS);
     if (!vt) { err('Phân công', r, 'Vai trò "' + vtS + '" không hợp lệ (dùng: Chủ trì hoặc Phối hợp).'); continue; }
     let cands = cbList.filter((x) => norm(x.ten) === norm(ten));
@@ -270,14 +270,14 @@ function parseImport(d) {
       cands = cands.filter((x) => x.doi === o);
     }
     if (!cands.length) { const s = suggest(ten, cbList.map((x) => x.ten)); err('Phân công', r, 'Không có cán bộ "' + ten + '"' + (tenD ? ' trong ' + tenD : '') + '.' + (s ? ' Có phải "' + s + '"?' : '')); continue; }
-    if (cands.length > 1) { err('Phân công', r, 'Có ' + cands.length + ' cán bộ tên "' + ten + '". Hãy ghi thêm cột Đội.'); continue; }
+    if (cands.length > 1) { err('Phân công', r, 'Có ' + cands.length + ' cán bộ tên "' + ten + '". Vui lòng ghi thêm cột Đội.'); continue; }
     if (cd.pc.has(cands[0])) { err('Phân công', r, '"' + ten + '" bị phân công trùng cho chuyên đề ' + cd.ma + '.'); continue; }
     cd.pc.set(cands[0], vt); nPc++;
   }
 
   for (const cd of cds.values()) {
-    if (!cd.pc.size) warn('Chuyên đề', cd.r, cd.ma + ' chưa có người phụ trách.');
-    else if (![...cd.pc.values()].includes('chu_tri')) warn('Chuyên đề', cd.r, cd.ma + ' chưa có người chủ trì.');
+    if (!cd.pc.size) warn('Chuyên đề', cd.r, cd.ma + ' chưa có cán bộ phụ trách.');
+    else if (![...cd.pc.values()].includes('chu_tri')) warn('Chuyên đề', cd.r, cd.ma + ' chưa có cán bộ chủ trì.');
   }
   for (const o of dois.values()) if (!o.cbs.size) warn('Cơ cấu', o.r, o.ten + ' chưa có cán bộ.');
   for (const p of pbs.values()) if (!p.dois.length) warn('Cơ cấu', 1, p.ten + ' chưa có đội.');
@@ -301,7 +301,7 @@ const API = {
   apiLogin(ctx, username, password, ghiNho) {
     username = String(username || '').trim().toLowerCase();
     const k1 = ctx.ip + '|' + username, k2 = ctx.ip;
-    if (failCount(k1) >= CFG.MAX_FAILS || failCount(k2) >= CFG.MAX_FAILS_IP) fail('Tạm khóa do nhập sai nhiều lần. Thử lại sau ' + CFG.LOCK_MINUTES + ' phút.');
+    if (failCount(k1) >= CFG.MAX_FAILS || failCount(k2) >= CFG.MAX_FAILS_IP) fail('Tài khoản tạm khóa do nhập sai nhiều lần. Vui lòng thử lại sau ' + CFG.LOCK_MINUTES + ' phút.');
     const u = username ? q.userGet.get(username) : null;
     // luôn băm một lần để thời gian phản hồi không lộ tên đăng nhập có tồn tại hay không
     const calc = hashPw(String(password || ''), u ? u.salt : 'x'.repeat(32));
@@ -315,7 +315,7 @@ const API = {
   apiPing(ctx, token) { auth(token, { allowMustChange: true }); return true; },
   apiChangePassword(ctx, token, oldPw, newPw) {
     const me = auth(token, { allowMustChange: true });
-    if (me.vaiTro !== CFG.ADMIN) fail('Tài khoản khách không tự đổi mật khẩu. Hãy nhờ quản trị.');
+    if (me.vaiTro !== CFG.ADMIN) fail('Tài khoản tra cứu không tự đổi được mật khẩu. Vui lòng liên hệ quản trị viên.');
     if (!safeEq(hashPw(String(oldPw || ''), me.salt), me.hash)) fail('Mật khẩu hiện tại không đúng.');
     checkPolicy(newPw);
     if (newPw === oldPw) fail('Mật khẩu mới phải khác mật khẩu cũ.');
@@ -327,9 +327,9 @@ const API = {
     const me = auth(token, A);
     checkPolicy(newPw);
     const g = q.userGet.get(CFG.GUEST_USER);
-    if (!g) fail('Chưa có tài khoản khách.');
+    if (!g) fail('Chưa có tài khoản tra cứu.');
     setPassword(g, String(newPw), false);
-    log_(me.username, 'Đổi mật khẩu tài khoản khách', 'Mọi phiên của khách bị đăng xuất');
+    log_(me.username, 'Đổi mật khẩu tài khoản tra cứu', 'Mọi phiên của tài khoản tra cứu bị đăng xuất');
     return true;
   },
   apiTaiDuLieu(ctx, token) {
@@ -361,7 +361,7 @@ const API = {
       const me = auth(token, A); checkVer(ver);
       const p = one('SELECT * FROM phong_ban WHERE id=?', Number(id)); if (!p) fail('Không tìm thấy phòng.');
       const n = cnt('SELECT COUNT(*) n FROM doi WHERE phong_ban_id=?', p.id);
-      if (n) fail('Không xóa được: ' + p.ten + ' còn ' + n + ' đội. Hãy chuyển hoặc xóa các đội trước.');
+      if (n) fail('Không xóa được: ' + p.ten + ' còn ' + n + ' đội. Vui lòng chuyển hoặc xóa các đội trước.');
       db.prepare('DELETE FROM phong_ban WHERE id=?').run(p.id);
       log_(me.username, 'Xóa phòng', p.ten);
       return { ver: bump() };
@@ -392,7 +392,7 @@ const API = {
       const me = auth(token, A); checkVer(ver);
       const d = one('SELECT * FROM doi WHERE id=?', Number(id)); if (!d) fail('Không tìm thấy đội.');
       const nc = cnt('SELECT COUNT(*) n FROM can_bo WHERE doi_id=?', d.id), nd = cnt('SELECT COUNT(*) n FROM chuyen_de_doi WHERE doi_id=?', d.id);
-      if (nc || nd) fail('Không xóa được: ' + d.ten + ' còn ' + nc + ' cán bộ và ' + nd + ' chuyên đề. Hãy chuyển hoặc xóa trước.');
+      if (nc || nd) fail('Không xóa được: ' + d.ten + ' còn ' + nc + ' cán bộ và ' + nd + ' chuyên đề. Vui lòng chuyển hoặc xóa trước.');
       db.prepare('DELETE FROM doi WHERE id=?').run(d.id);
       log_(me.username, 'Xóa đội', d.ten);
       return { ver: bump() };
@@ -443,13 +443,13 @@ const API = {
       if (!ten) fail('Vui lòng nhập tên chuyên đề.');
       const lv = text_(input.lv, 100), mota = String(input.mota == null ? '' : input.mota).trim().slice(0, 2000);
       const dois = [...new Set((Array.isArray(input.dois) ? input.dois : []).map(Number))];
-      if (!dois.length) fail('Chuyên đề cần ít nhất một đội phụ trách.');
+      if (!dois.length) fail('Vui lòng chọn đội chủ trì cho chuyên đề.');
       for (const d of dois) if (!one('SELECT id FROM doi WHERE id=?', d)) fail('Có đội không hợp lệ.');
       const pcs = Array.isArray(input.pc) ? input.pc : [], seen = new Set();
       for (const p of pcs) {
         const b = Number(p && p.cb);
         if (!one('SELECT id FROM can_bo WHERE id=?', b)) fail('Có cán bộ không hợp lệ.');
-        if (seen.has(b)) fail('Một người không thể được phân công hai lần trong cùng chuyên đề.');
+        if (seen.has(b)) fail('Một cán bộ không thể được phân công hai lần trong cùng một chuyên đề.');
         if (p.vt !== 'c' && p.vt !== 'p') fail('Vai trò không hợp lệ.');
         seen.add(b);
       }
@@ -465,7 +465,7 @@ const API = {
       }
       dois.forEach((d, i) => db.prepare('INSERT INTO chuyen_de_doi (chuyen_de_id, doi_id, chu_quan, thu_tu) VALUES (?,?,?,?)').run(id, d, i === 0 ? 1 : 0, i));
       for (const p of pcs) db.prepare('INSERT INTO phan_cong (chuyen_de_id, can_bo_id, vai_tro) VALUES (?,?,?)').run(id, Number(p.cb), p.vt === 'c' ? 'chu_tri' : 'phoi_hop');
-      log_(me.username, input.id ? 'Sửa chuyên đề' : 'Thêm chuyên đề', ma + ': ' + ten + ' (' + pcs.length + ' người)');
+      log_(me.username, input.id ? 'Sửa chuyên đề' : 'Thêm chuyên đề', ma + ': ' + ten + ' (' + pcs.length + ' cán bộ)');
       return { id, ver: bump() };
     });
   },
@@ -488,7 +488,7 @@ const API = {
   apiGhiNhap(ctx, token, data) {
     const me = auth(token, A);
     const r = parseImport(data);
-    if (r.errors.length) fail('Còn ' + r.errors.length + ' lỗi, chưa thể ghi. Hãy sửa file rồi kiểm tra lại.');
+    if (r.errors.length) fail('File còn ' + r.errors.length + ' lỗi, chưa thể ghi. Vui lòng sửa file rồi kiểm tra lại.');
     const file = path.join(backupDir(), 'truoc-nhap-' + now_().replace(/[^0-9]/g, '') + '.db');
     if (!fs.existsSync(file)) backupTo(file);
     pruneBackups();
@@ -515,7 +515,7 @@ const API = {
         for (const [cbx, vt] of c.pc) insPc.run(cid, ids.get(cbx), vt);
       }
       const s = r.stats;
-      log_(me.username, 'Nhập Excel', s.phong + ' phòng, ' + s.doi + ' đội, ' + s.canBo + ' cán bộ, ' + s.chuyenDe + ' chuyên đề, ' + s.phanCong + ' phân công');
+      log_(me.username, 'Nhập dữ liệu từ Excel', s.phong + ' phòng, ' + s.doi + ' đội, ' + s.canBo + ' cán bộ, ' + s.chuyenDe + ' chuyên đề, ' + s.phanCong + ' phân công');
       return { stats: s, warnings: r.warnings, ver: bump() };
     });
   },
@@ -585,7 +585,7 @@ function ensureUsers(forceAdmin) {
     out += label + ' — tên đăng nhập: ' + username + '   mật khẩu tạm: ' + pw + '\n';
   };
   make(CFG.ADMIN_USER, CFG.ADMIN, true, 'Quản trị (phải đổi mật khẩu ở lần đăng nhập đầu)');
-  make(CFG.GUEST_USER, CFG.GUEST, false, 'Khách (chỉ xem; quản trị có thể đặt lại mật khẩu trong mục Tài khoản)');
+  make(CFG.GUEST_USER, CFG.GUEST, false, 'Tài khoản tra cứu (chỉ xem; quản trị viên đặt lại mật khẩu trong mục Quản lý tài khoản)');
   if (out) console.log('\n===== TÀI KHOẢN =====\n' + out);
 }
 
