@@ -4,6 +4,19 @@ Ghi mới nhất lên đầu. Mỗi mục gồm ngày, commit và các thay đ�
 
 ## [Chưa phát hành]
 
+### 2.4.0: Cán bộ trực thuộc phòng, lãnh đạo phòng, chức danh và kiêm nhiệm, chuyên đề của phòng
+- **Cán bộ trực thuộc phòng:** nơi công tác của cán bộ là một đội, hoặc trực tiếp một phòng (không ở đội nào). Trang phòng, Cơ cấu tổ chức, Sơ đồ tổ chức có nhóm *Cán bộ trực thuộc phòng*.
+- **Danh mục chức danh** (Quản trị › *Danh mục chức danh*): thêm, sửa, xóa chức danh cấp phòng / cấp đội, đánh dấu cấp trưởng. Mặc định: Trưởng phòng, Phó Trưởng phòng, Phụ trách; Đội trưởng, Đội phó, Phụ trách.
+- **Giao / thôi chức danh, kiêm nhiệm:** một cán bộ giữ được nhiều chức danh ở nhiều phòng, đội (ví dụ thuộc Đội Kinh tế, là Phó Trưởng phòng NV1, kiêm Phụ trách Phòng NV2); một phòng, đội có nhiều người phụ trách. Mỗi lần giao, thôi đều ghi vào quá trình công tác (ngày, số quyết định).
+  - Trang cán bộ: mục *Chức danh đang giữ*, nút *Giao chức danh, kiêm nhiệm*, *Thôi chức danh*.
+  - Trang phòng, trang đội: mục *Lãnh đạo, phụ trách* (kể cả người kiêm nhiệm từ nơi khác), nút giao chức danh.
+  - *Điều chuyển* (thay cho “Điều chuyển, thay đổi chức vụ”): chọn đội hoặc phòng mới, chọn chức danh cần thôi và chức danh giao tại nơi mới trong cùng một lần.
+  - Sơ đồ tổ chức: chức danh hiện dạng viết tắt (TP, PTP, ĐT, ĐP, PT…); người kiêm nhiệm hiện thêm ở đơn vị kiêm nhiệm; cảnh báo phòng / đội chưa có lãnh đạo.
+- **Chuyên đề của phòng:** đơn vị chủ trì là một phòng hoặc một đội; đơn vị phối hợp chọn được cả phòng lẫn đội. Trang phòng lọc được chuyên đề *Phòng trực tiếp*.
+- **Excel:** sheet Cán bộ thêm cột *Phòng* (cán bộ trực thuộc phòng), cột Chức vụ nhận mọi chức danh trong danh mục; thêm sheet *Kiêm nhiệm* (không bắt buộc); sheet Chuyên đề ghi được tên phòng. Nhập lại giữ chức danh và ngày giao theo mã cán bộ, ghi giao / thôi chức danh khi có thay đổi. File theo mẫu cũ vẫn nhập được.
+- Nâng cấp dữ liệu tự động (bước 4), có sao lưu `truoc-nang-cap-*.db`: đội trưởng, đội phó hiện có chuyển thành chức danh tại đội; chuyên đề giữ nguyên đội chủ trì / phối hợp.
+- API: thêm `apiGiaoChucDanh`, `apiThoiChucDanh`, `apiLuuChucDanh`, `apiXoaChucDanh`. `apiLuuCanBo` / `apiDieuChuyenCanBo` nhận `noi` (`'p…'` / `'d…'`), `chucDanh`, `thoi`; `apiLuuChuyenDe` nhận `dv`. `apiTaiDuLieu`: `cb[].pb`, `chd`, `kn`, `cd[].dv` (thay `cb[].cv`, `cd[].dois`).
+
 ### 2.3.1: Sửa giao diện trên điện thoại
 - **Menu thả xuống không còn tràn ra ngoài màn hình:** nút *Cập nhật* trên các trang, menu *Quản trị*, menu tài khoản mở thành bảng chọn ở đáy màn hình; chạm ra ngoài để đóng. Trên máy tính, menu tự mở sang phải khi nút nằm sát mép trái.
 - **Đầu trang không che nội dung:** cuộn xuống thì đầu trang ẩn, cuộn lên thì hiện lại; khi trang tự cuộn tới một mục, mục đó không bị đầu trang che.

@@ -249,6 +249,7 @@ body.wide main.wrap{max-width:1600px}
 .t-doi::after{content:"";position:absolute;left:0;top:22px;width:18px;border-top:2px solid var(--rail)}
 .t-node.doi{border-left:4px solid var(--primary)}
 .t-node.doi.alert{border-left-color:var(--warn)}
+.t-node.pb.alert{border-top-color:var(--warn)}
 .t-none{padding:10px 0 0 14px}
 /* cán bộ: lưới nhiều cột, tự giãn theo bề rộng thẻ đội */
 .t-cbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:6px;margin-top:10px !important}

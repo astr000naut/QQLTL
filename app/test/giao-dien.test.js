@@ -54,6 +54,12 @@ test('vẽ trang, hộp thoại, xuất / nhập lại Excel', () => {
   API.apiDieuChuyenCanBo(ctx, A, d.ver, who('CB0001').id, { doi: id('Đội 2'), cv: 'DP', ngay: '2025-05-01', soQd: '1/QĐ' }, 'giu'); d = API.apiTaiDuLieu(ctx, A);
   API.apiChuyenDiCanBo(ctx, A, d.ver, who('A02').id, { ngay: '2025-06-01', lyDo: 'Nghỉ hưu' }); d = API.apiTaiDuLieu(ctx, A);
   const moi = API.apiLuuCanBo(ctx, A, d.ver, { ma: 'M01', ten: 'Võ Văn Mới', cv: 'CB', doi: id('Đội 3') }).id; d = API.apiTaiDuLieu(ctx, A);
+  // phòng: trưởng phòng trực thuộc Phòng A, kiêm phụ trách Phòng B; chuyên đề do Phòng B chủ trì
+  const pid = (n) => d.pb.find((x) => x.ten === n).id, chdId = (t, c) => d.chd.find((x) => x.ten === t && x.cap === c).id;
+  const tp = API.apiLuuCanBo(ctx, A, d.ver, { ma: 'TP1', ten: 'Đinh Trưởng Phòng', noi: 'p' + pid('Phòng A'), chucDanh: chdId('Trưởng phòng', 'phong'), ngay: '2025-01-02' }).id; d = API.apiTaiDuLieu(ctx, A);
+  API.apiGiaoChucDanh(ctx, A, d.ver, tp, { chucDanh: chdId('Phụ trách', 'phong'), noi: 'p' + pid('Phòng B'), ngay: '2025-02-01' }); d = API.apiTaiDuLieu(ctx, A);
+  API.apiLuuChuyenDe(ctx, A, d.ver, { ma: 'CĐ-P', ten: 'Chuyên đề của phòng', dv: ['p' + pid('Phòng B')], pc: [{ cb: tp, vt: 'c' }] }); d = API.apiTaiDuLieu(ctx, A);
+  const knId = d.kn.find((k) => k.cb === tp && k.dv === 'p' + pid('Phòng B')).id;
 
   // DOM giả
   const els = new Map();
@@ -76,22 +82,30 @@ test('vẽ trang, hộp thoại, xuất / nhập lại Excel', () => {
   vm.runInContext(js + '\n;globalThis.__=(x)=>eval(x);', sandbox);
   const ev = (x) => sandbox.__(x);
   ev('token="t"'); sandbox.__D = d; ev('D=__D; index()');
-  const pages = ['tong-quan', 'chuyen-de', 'co-cau', 'so-do', 'nhap-du-lieu', 'nhat-ky', 'tai-khoan'];
+  const pages = ['tong-quan', 'chuyen-de', 'co-cau', 'so-do', 'nhap-du-lieu', 'nhat-ky', 'tai-khoan', 'chuc-danh'];
   for (const p of pages) { const h = ev(`V['${p}']('')`); assert.ok(h.length > 100 && !/undefined/.test(h), p); }
   // sơ đồ tổ chức: đủ phòng, đội, mọi cán bộ đang công tác (không có người đã chuyển đi), đánh dấu điểm cần chú ý
   const sd = ev(`V['so-do']()`);
   assert.equal((sd.match(/class="t-pb"/g) || []).length, d.pb.length);
   assert.equal((sd.match(/class="t-doi"/g) || []).length, d.doi.length);
-  assert.equal((sd.match(/class="t-cb[ "]/g) || []).length, d.cb.filter((c) => c.tt !== 'da_chuyen_di').length);
+  // mỗi cán bộ đang công tác một lần ở nơi công tác, cộng một lần ở mỗi đơn vị kiêm nhiệm
+  const own = (c) => (c.doi ? 'd' + c.doi : 'p' + c.pb), nKiem = new Set(d.kn.filter((k) => k.dv !== own(d.cb.find((c) => c.id === k.cb))).map((k) => k.cb + k.dv)).size;
+  assert.equal(nKiem, 1);
+  assert.equal((sd.match(/class="t-cb[ "]/g) || []).length, d.cb.filter((c) => c.tt !== 'da_chuyen_di').length + nKiem);
   assert.ok(!sd.includes('href="#cb-' + who('A02').id + '"'), 'sơ đồ không gồm cán bộ đã chuyển đi');
-  assert.match(sd, /Chưa có đội trưởng/); assert.match(sd, /Chưa chủ trì chuyên đề nào/);
+  assert.match(sd, /Chưa có lãnh đạo đội/); assert.match(sd, /Chưa chủ trì chuyên đề nào/); assert.match(sd, /<span class="cv">TP<\/span> Đinh Trưởng Phòng/);
+  assert.match(sd, /<span class="cv">PT<\/span> Đinh Trưởng Phòng/, 'người kiêm nhiệm hiện ở phòng kiêm nhiệm');
   ev(`sdPb=${d.pb[0].id}`); const sd1 = ev('sdTree()'); ev('sdPb=0');
   assert.equal((sd1.match(/class="t-pb"/g) || []).length, 1); assert.match(sd1, /t-pbs one/);
   for (const c of d.cb) { const h = ev(`V['cb'](${c.id})`); assert.match(h, /Quá trình công tác/); assert.ok(!/undefined/.test(h), 'cb ' + c.ma + ' có "undefined"'); }
   for (const o of d.doi) { const h = ev(`V['doi'](${o.id})`); assert.ok(!/undefined/.test(h), 'doi ' + o.ten); }
   for (const p of d.pb) ev(`V['pb'](${p.id})`);
   for (const c of d.cd) ev(`V['cd'](${c.id})`);
-  const cc = ev(`V['co-cau']()`); assert.match(cc, /Cán bộ đã chuyển khỏi đơn vị \(2\)/); assert.match(cc, /Nghỉ hưu/);
+  const cc = ev(`V['co-cau']()`); assert.match(cc, /Cán bộ đã chuyển khỏi đơn vị \(2\)/); assert.match(cc, /Nghỉ hưu/); assert.match(cc, /Cán bộ trực thuộc phòng/);
+  const pgA = ev(`V['pb'](${pid('Phòng A')})`); assert.match(pgA, /Lãnh đạo, phụ trách phòng.*Trưởng phòng.*Đinh Trưởng Phòng/s); assert.match(pgA, /Cán bộ trực thuộc phòng \(1\)/);
+  const pgB = ev(`V['pb'](${pid('Phòng B')})`); assert.match(pgB, /Phụ trách.*Đinh Trưởng Phòng.*Kiêm nhiệm/s); assert.match(pgB, /CĐ-P/); assert.match(pgB, /Phòng trực tiếp \(1\)/);
+  const pgTp = ev(`V['cb'](${tp})`); assert.match(pgTp, /Chức danh đang giữ.*Trưởng phòng.*Phụ trách.*Kiêm nhiệm/s); assert.match(pgTp, /Phòng A \(trực thuộc phòng\)/);
+  assert.match(pgTp, /Giao chức danh/); assert.match(ev(`V['cd'](${d.cd.find((c) => c.ma === 'CĐ-P').id})`), /Đơn vị chủ trì.*Phòng B.*cấp phòng/s);
   const gone = ev(`V['cb'](${who('A02').id})`); assert.match(gone, /Tiếp nhận trở lại/); assert.match(gone, /Chuyển đi ngày 01\/06\/2025/);
   assert.match(gone, /Đã từng phụ trách 1 lượt chuyên đề.*CĐ-01.*Phối hợp.*01\/06\/2025.*Chuyển khỏi đơn vị: Nghỉ hưu/s, 'hồ sơ người đã chuyển đi phải còn chuyên đề từng phụ trách');
   assert.match(ev(`V['cd'](${d.cd[0].id})`), /Cán bộ từng phụ trách \(1\)/);
@@ -103,25 +117,27 @@ test('vẽ trang, hộp thoại, xuất / nhập lại Excel', () => {
   assert.match(ev(`resultsHtml(search('a01'))`), /Nguyễn Văn An/);
   assert.ok(!/&lt;b&gt;x/.test('') && ev(`V['cd'](${d.cd[0].id})`).includes('&lt;b&gt;'), 'phải thoát HTML');
   // hộp thoại
-  for (const f of [`editCb(0)`, `editCb(${who('A01').id})`, `editCb(${who('A02').id})`, `moveCb(${who('A01').id})`, `moveCb(${who('A02').id})`, `leaveCb(${who('A01').id})`, ...d.qt.map((q) => `editQt(${q.id})`)]) {
+  for (const f of [`editCb(0)`, `editCb(0,'p${pid('Phòng A')}')`, `editCb(${who('A01').id})`, `editCb(${who('A02').id})`, `moveCb(${who('A01').id})`, `moveCb(${who('A02').id})`, `moveCb(${tp})`, `leaveCb(${who('A01').id})`,
+    `giaoCd(${tp})`, `giaoCd(0,'d${id('Đội 1')}')`, `thoiCd(${knId})`, `editChd(0)`, ...d.chd.map((x) => `editChd(${x.id})`), `editCd(0,'p${pid('Phòng B')}')`, ...d.cd.map((c) => `editCd(${c.id})`),
+    ...d.qt.map((q) => `editQt(${q.id})`)]) {
     ev(f); const b = document.querySelector('#modalRoot').innerHTML; assert.ok(b.includes('modal') && !/undefined/.test(b), f + ': ' + b.slice(0, 300));
   }
   ev(`assignCb(${moi},{ngay:'2025-07-01',after:1})`); const am = document.querySelector('#modalRoot').innerHTML;
-  assert.match(am, /Chuyên đề của Đội 3.*CĐ-01/s); assert.match(am, /Hiện cả chuyên đề của đội khác \(1\)/); assert.match(am, />Để sau</); assert.match(am, /value="2025-07-01"/);
+  assert.match(am, /Chuyên đề của Đội 3.*CĐ-01.*CĐ-P/s); assert.match(am, /Hiện cả chuyên đề của đơn vị khác \(1\)/); assert.match(am, />Để sau</); assert.match(am, /value="2025-07-01"/);
   ev(`assignCb(${who('A01').id})`); assert.match(document.querySelector('#modalRoot').innerHTML, />Hủy</);
   ev(`leaveCb(${who('A01').id})`); assert.match(document.querySelector('#modalRoot').innerHTML, /không còn cán bộ chủ trì.*CĐ-01/s);
   ev(`editCb(0)`); assert.match(document.querySelector('#modalRoot').innerHTML, /value="CB0002"|value="CB0003"/);
   // xuất Excel rồi nhập lại: không lỗi, số lượng giữ nguyên, không ai bị coi là thay đổi
   ev('exportAll()'); const [file, sheets] = saved.pop();
-  assert.deepEqual(sheets.map((x) => x[0]), ['Cơ cấu', 'Cán bộ', 'Chuyên đề', 'Phân công', 'Quá trình công tác']);
-  const key = { 'Cơ cấu': 'coCau', 'Cán bộ': 'canBo', 'Chuyên đề': 'chuyenDe', 'Phân công': 'phanCong' }, data = {};
+  assert.deepEqual(sheets.map((x) => x[0]), ['Cơ cấu', 'Cán bộ', 'Chuyên đề', 'Phân công', 'Kiêm nhiệm', 'Quá trình công tác']);
+  const key = { 'Cơ cấu': 'coCau', 'Cán bộ': 'canBo', 'Chuyên đề': 'chuyenDe', 'Phân công': 'phanCong', 'Kiêm nhiệm': 'kiemNhiem' }, data = {};
   sheets.forEach(([n, rows]) => { if (key[n]) data[key[n]] = rows; });
   const chk = API.apiKiemTraNhap(ctx, A, data);
   assert.deepEqual(chk.errors, []); assert.ok(!chk.warnings.some((w) => /thay đổi|không có trong file|chưa có mã/.test(w.msg)), JSON.stringify(chk.warnings));
-  assert.deepEqual([chk.stats.canBo, chk.stats.canBoDi, chk.stats.phanCong], [d.cb.filter((c) => c.tt === 'dang_cong_tac').length, 2, 2]);
-  const qtRows = sheets[4][1]; assert.equal(qtRows.length - 1, d.qt.length);
+  assert.deepEqual([chk.stats.canBo, chk.stats.canBoDi, chk.stats.phanCong, chk.stats.kiemNhiem], [d.cb.filter((c) => c.tt === 'dang_cong_tac').length, 2, 3, 1]);
+  const qtRows = sheets.find((x) => x[0] === 'Quá trình công tác')[1]; assert.equal(qtRows.length - 1, d.qt.length);
   ev('exportTemplate()'); const tpl = saved.pop()[1], td = {}; tpl.forEach(([n, rows]) => { if (key[n]) td[key[n]] = rows; });
-  const pt = parseImport(td); assert.deepEqual(pt.errors, []); assert.equal(pt.stats.canBoDi, 1);
+  const pt = parseImport(td); assert.deepEqual(pt.errors, []); assert.equal(pt.stats.canBoDi, 1); assert.equal(pt.stats.kiemNhiem, 1);
   ev(`exportCds([${d.cd.map((c) => c.id)}],'x')`); const rep = saved.pop()[1][0][1]; assert.ok(rep.some((row) => /Nguyễn Văn An \(A01\)/.test(row.join('|'))), JSON.stringify(rep));
 
   // mọi nút data-act trong các trang đều trỏ tới thao tác được phép và là hàm có thật

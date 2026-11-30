@@ -2,7 +2,7 @@
 // Điều hướng theo #hash, sự kiện toàn trang
 /* ===== Điều hướng ===== */
 const NAV=[['tong-quan','Tra cứu'],['chuyen-de','Chuyên đề'],['co-cau','Cơ cấu tổ chức'],['so-do','Sơ đồ tổ chức']];
-const ADMIN_NAV=[['nhap-du-lieu','Nhập dữ liệu từ Excel'],['nhat-ky','Nhật ký hệ thống'],['tai-khoan','Quản lý tài khoản']];
+const ADMIN_NAV=[['nhap-du-lieu','Nhập dữ liệu từ Excel'],['chuc-danh','Danh mục chức danh'],['nhat-ky','Nhật ký hệ thống'],['tai-khoan','Quản lý tài khoản']];
 const ALIAS={'nhap-excel':'nhap-du-lieu'};
 function route(){
   closeModal(true); closeConfirm(false); closeMenus();
@@ -41,8 +41,8 @@ function bindView(h){
   if($('#ft')){['#fq','#fpb','#fdoi','#flv','#fnl'].forEach(s=>$(s).addEventListener('input',renderCdTable));renderCdTable()}
   if($('#pbf')) $('#pbf').querySelectorAll('button').forEach(b=>b.onclick=()=>{
     $('#pbf').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
-    $$('#pbt tr[data-dois]').forEach(tr=>tr.hidden=b.dataset.d!=='0'&&!tr.dataset.dois.split(',').includes(b.dataset.d));
-    lastList=$$('#pbt tr[data-dois]').filter(tr=>!tr.hidden).map(tr=>+tr.dataset.href.slice(3));
+    $$('#pbt tr[data-dv]').forEach(tr=>tr.hidden=!!b.dataset.d&&!tr.dataset.dv.split(',').includes(b.dataset.d));
+    lastList=$$('#pbt tr[data-dv]').filter(tr=>!tr.hidden).map(tr=>+tr.dataset.href.slice(3));
   });
   if($('#ccq')){
     $('#openAll').onclick=()=>$$('details.od').forEach(d=>d.open=true);
@@ -92,7 +92,7 @@ function closeMenus(except){ $$('details.menu[open]').forEach(d=>{ if(d!==except
 bindSearch($('#hsearch'),$('#hdrop'));
 /* Các thao tác được phép gọi qua data-act (xem act() trong ui.js) */
 const ACTIONS = ['logout','downloadBackup','exportTemplate','exportAll','exportList','print','openGone',
-  'editPb','editDoi','editCb','editCd','moveCb','leaveCb','assignCb','editQt'];
+  'editPb','editDoi','editCb','editCd','moveCb','leaveCb','assignCb','editQt','giaoCd','thoiCd','editChd'];
 document.addEventListener('click',e=>{
   const a=e.target.closest('[data-act]');
   if(a && ACTIONS.includes(a.dataset.act)) globalThis[a.dataset.act](...JSON.parse(a.dataset.args||'[]'));

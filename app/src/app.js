@@ -6,7 +6,7 @@
  * Mỗi bước nhận đối tượng `app` đã có các phần trước và bổ sung phần của mình:
  *   openStore     → db, q, tx, one, cnt, log_, curVer, bump, checkVer, backupDir, backupTo, pruneBackups
  *   createAuth    → auth, newSession, setPassword, ensureUsers, purgeSessions, failCount/failAdd/failClear
- *   createQuaTrinh→ at, addQt, ngay_, endPc, allMaCb
+ *   createQuaTrinh→ at, addQt, ngay_, endPc, allMaCb, unit_, rolesOf, rolesText, endRoles, giaoChucDanh
  *   createNhapExcel → importDiff, writeImport
  */
 const { loadConfig } = require('./config');

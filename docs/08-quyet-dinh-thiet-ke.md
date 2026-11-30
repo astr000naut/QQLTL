@@ -35,9 +35,9 @@ Ghi lại *vì sao* hệ thống được làm như hiện tại, để người
 - **Quyết định:** ràng buộc `UNIQUE` trên `doi.ten`.
 - **Hệ quả:** file Excel ngắn gọn, không nhập nhằng. Các đơn vị có đội trùng tên ở hai phòng phải đặt tên phân biệt (ví dụ “Đội 1 – NV1”).
 
-## QĐ-08. Đội chủ trì = đội đầu tiên
-- **Quyết định:** không có cột vai trò riêng cho đội; `chuyen_de_doi.chu_quan = 1` cho đội ở vị trí đầu, trong Excel là đội ghi đầu tiên.
-- **Hệ quả:** nhập liệu đơn giản (một ô, cách nhau bằng `;`). Giao diện tách thành ô “Đội chủ trì” và “Đội phối hợp” cho dễ hiểu.
+## QĐ-08. Đơn vị chủ trì = đơn vị đầu tiên
+- **Quyết định:** không có cột vai trò riêng cho đơn vị; `chu_tri = 1` cho đơn vị ở vị trí đầu (bản 2.0–2.3: `chuyen_de_doi.chu_quan`; từ 2.4: `chuyen_de_don_vi.chu_tri`, đơn vị là phòng hoặc đội), trong Excel là đơn vị ghi đầu tiên.
+- **Hệ quả:** nhập liệu đơn giản (một ô, cách nhau bằng `;`). Giao diện tách thành ô “Đơn vị chủ trì” và “Đơn vị phối hợp” cho dễ hiểu.
 
 ## QĐ-09. Cán bộ phối hợp có thể ngoài đội phụ trách
 - **Quyết định:** `phan_cong` không ràng buộc cán bộ phải thuộc đội phụ trách chuyên đề.
@@ -107,3 +107,8 @@ Ghi lại *vì sao* hệ thống được làm như hiện tại, để người
 - **Bối cảnh:** khi gỡ phân công (điều chuyển, chuyển đi, sửa chuyên đề), dòng `phan_cong` bị xóa hẳn, nên không còn biết cán bộ từng phụ trách chuyên đề nào, nhất là người đã nghỉ.
 - **Quyết định:** thêm cột `phan_cong.tu_ngay` và bảng `lich_su_phan_cong` chỉ chứa các lượt **đã kết thúc**. Phân công đang có vẫn nằm ở `phan_cong`, nên mọi truy vấn cũ giữ nguyên. Lịch sử lưu kèm mã, tên chuyên đề để còn đọc được khi chuyên đề bị xóa. Mọi chỗ gỡ phân công đi qua một hàm `endPc()`. Đổi vai trò được tính là kết thúc lượt cũ, bắt đầu lượt mới.
 - **Hệ quả:** phân công có từ trước 2.3 không rõ ngày bắt đầu. Chỉ xóa cán bộ (dùng khi nhập nhầm) mới xóa lịch sử. Nhập lại Excel giữ lịch sử theo mã cán bộ và mã chuyên đề. Lịch sử chưa sửa / xóa được trên giao diện (chưa có nhu cầu).
+
+## QĐ-19. Tách nơi công tác và chức danh; chức danh là danh mục sửa được (bản 2.4)
+- **Bối cảnh:** cần có lãnh đạo phòng (Trưởng phòng, Phó Trưởng phòng, Phụ trách…), cán bộ trực thuộc phòng không ở đội nào, một người kiêm nhiệm nhiều phòng / đội, một phòng có nhiều người phụ trách; tên chức danh do đơn vị tự đặt.
+- **Quyết định:** mỗi cán bộ có đúng một **nơi công tác** (`can_bo.phong_ban_id` + `doi_id` có thể NULL), dùng để đếm quân số và xếp vào cơ cấu. **Chức danh** là quan hệ riêng `chuc_danh_can_bo` (cán bộ × chức danh × phòng hoặc đội), giữ được nhiều dòng ở bất kỳ đơn vị nào; tên chức danh lấy từ danh mục `chuc_danh` theo cấp phòng / đội, có cờ *cấp trưởng* để cảnh báo đơn vị chưa có lãnh đạo. Bỏ cột `chuc_vu` cố định (`DT`/`DP`/`CB`). Giao, thôi chức danh ghi vào quá trình công tác như điều chuyển. Đơn vị dùng khóa chuỗi `'p…'` / `'d…'` ở API và giao diện.
+- **Hệ quả:** không đếm trùng người kiêm nhiệm; người kiêm nhiệm hiện ở cả nơi công tác lẫn đơn vị kiêm nhiệm (có nhãn). Đổi tên chức danh không làm đổi quá trình công tác (lưu tên tại thời điểm ghi). Chưa làm cấp lãnh đạo đơn vị (trên phòng).

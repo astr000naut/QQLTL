@@ -4,7 +4,7 @@ const { DANG } = require('../config');
 const { fail, text_, longText_, uniq, today_ } = require('../util');
 const { ADMIN_ONLY } = require('../auth');
 
-module.exports = ({ db, tx, one, log_, auth, checkVer, bump, endPc }) => ({
+module.exports = ({ db, tx, one, log_, auth, checkVer, bump, endPc, unit_ }) => ({
   apiLuuChuyenDe(ctx, token, ver, input) {
     return tx(() => {
       const me = auth(token, ADMIN_ONLY); checkVer(ver); input = input || {};
@@ -12,9 +12,14 @@ module.exports = ({ db, tx, one, log_, auth, checkVer, bump, endPc }) => ({
       if (!ma) fail('Vui lòng nhập mã chuyên đề.');
       if (!ten) fail('Vui lòng nhập tên chuyên đề.');
       const lv = text_(input.lv, 100), mota = longText_(input.mota, 2000);
-      const dois = [...new Set((Array.isArray(input.dois) ? input.dois : []).map(Number))];
-      if (!dois.length) fail('Vui lòng chọn đội chủ trì cho chuyên đề.');
-      for (const d of dois) if (!one('SELECT id FROM doi WHERE id=?', d)) fail('Có đội không hợp lệ.');
+      // đơn vị phụ trách: phòng hoặc đội, đơn vị đầu tiên chủ trì ('p3' / 'd5'; cách gọi cũ: dois = [id đội])
+      const keys = Array.isArray(input.dv) ? input.dv.map(String) : (Array.isArray(input.dois) ? input.dois : []).map((d) => 'd' + Number(d));
+      if (!keys.length) fail('Vui lòng chọn đơn vị chủ trì (phòng hoặc đội) cho chuyên đề.');
+      const dvs = [], seenDv = new Set();
+      for (const k of keys) {
+        const u = unit_(k, 'Có phòng hoặc đội không hợp lệ.'), key = u.doi ? 'd' + u.doi : 'p' + u.pb;
+        if (!seenDv.has(key)) { seenDv.add(key); dvs.push(u); }
+      }
       const pcs = Array.isArray(input.pc) ? input.pc : [], seen = new Set();
       for (const p of pcs) {
         const b = Number(p && p.cb);
@@ -37,12 +42,13 @@ module.exports = ({ db, tx, one, log_, auth, checkVer, bump, endPc }) => ({
           else endPc('p.chuyen_de_id=? AND p.can_bo_id=?', [id, o.b], today, vt.has(o.b) ? 'Đổi vai trò' : 'Gỡ khỏi chuyên đề', me.username);
         }
         uniq(() => db.prepare('UPDATE chuyen_de SET ma=?, ten=?, linh_vuc=?, ghi_chu=? WHERE id=?').run(ma, ten, lv, mota, id), dup);
-        db.prepare('DELETE FROM chuyen_de_doi WHERE chuyen_de_id=?').run(id);
+        db.prepare('DELETE FROM chuyen_de_don_vi WHERE chuyen_de_id=?').run(id);
         db.prepare('DELETE FROM phan_cong WHERE chuyen_de_id=?').run(id);
       } else {
         id = Number(uniq(() => db.prepare('INSERT INTO chuyen_de (ma, ten, linh_vuc, ghi_chu) VALUES (?,?,?,?)').run(ma, ten, lv, mota).lastInsertRowid, dup));
       }
-      dois.forEach((d, i) => db.prepare('INSERT INTO chuyen_de_doi (chuyen_de_id, doi_id, chu_quan, thu_tu) VALUES (?,?,?,?)').run(id, d, i === 0 ? 1 : 0, i));
+      const insDv = db.prepare('INSERT INTO chuyen_de_don_vi (chuyen_de_id, phong_ban_id, doi_id, chu_tri, thu_tu) VALUES (?,?,?,?,?)');
+      dvs.forEach((u, i) => insDv.run(id, u.doi ? null : u.pb, u.doi, i === 0 ? 1 : 0, i));
       const insPc = db.prepare('INSERT INTO phan_cong (chuyen_de_id, can_bo_id, vai_tro, tu_ngay) VALUES (?,?,?,?)');
       for (const p of pcs) insPc.run(id, Number(p.cb), p.vt === 'c' ? 'chu_tri' : 'phoi_hop', keep.has(Number(p.cb)) ? keep.get(Number(p.cb)) : today);
       log_(me.username, input.id ? 'Sửa chuyên đề' : 'Thêm chuyên đề', ma + ': ' + ten + ' (' + pcs.length + ' cán bộ)');
