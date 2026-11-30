@@ -18,7 +18,7 @@ node scripts/kiem-tra.js     # hoặc: npm run check — cú pháp, 'use strict'
 | `test/don-vi.test.js` | Đơn vị | Hàm thuần: `norm`, `suggest`, mã cán bộ, đọc chức vụ / vai trò / trạng thái, `parseImport` (file hợp lệ, các lỗi chính) |
 | `test/nang-cap.test.js` | Nâng cấp CSDL | DB 2.0 → mới nhất: cấp mã theo id, giữ id và phân công (ngày bắt đầu để trống, có bảng lịch sử phân công), ghi “Bắt đầu theo dõi”, có sao lưu, chạy lần hai không nâng cấp lại; DB mới tinh không sao lưu | 
 | `test/api.test.js` | Tích hợp qua HTTP | Kịch bản dài, **chạy tuần tự** (bước sau dùng dữ liệu của bước trước), xem bảng dưới |
-| `test/giao-dien.test.js` | Giao diện | Chạy các tệp `public/js/` trong Node với DOM giả: vẽ mọi trang (kể cả sơ đồ tổ chức: đủ phòng, đội, cán bộ, không gồm người đã chuyển đi; mục “Đã từng phụ trách”, “Cán bộ từng phụ trách”; danh sách cán bộ chưa phân công ở trang chủ), mở mọi hộp thoại (kể cả phân công chuyên đề sau điều chuyển), xuất Excel rồi nhập lại; mọi nút `data-act` đều trỏ tới hàm có thật và có trong `ACTIONS`; `index.html` không có mã nội tuyến; `app.css` chỉ có mã màu trong `:root` |
+| `test/giao-dien.test.js` | Giao diện | Chạy các tệp `public/js/` trong Node với DOM giả: vẽ mọi trang (kể cả sơ đồ tổ chức: đủ phòng, đội, cán bộ, không gồm người đã chuyển đi; mục “Đã từng phụ trách”, “Cán bộ từng phụ trách”; danh sách cán bộ chưa phân công ở trang chủ), mở mọi hộp thoại (kể cả phân công chuyên đề sau điều chuyển), xuất Excel rồi nhập lại; mọi nút `data-act` đều trỏ tới hàm có thật và có trong `ACTIONS`; `index.html` không có mã nội tuyến; `app.css` chỉ có mã màu trong `:root`; không có cột lưới / bề rộng tối thiểu cố định làm tràn màn hình 320 px, menu thả xuống thành bảng chọn ở đáy màn hình điện thoại |
 
 Các bước của `test/api.test.js` (mỗi bước in một dòng `✓`):
 
@@ -62,7 +62,15 @@ Chạy cục bộ: `cd app && PORT=3999 DB_PATH=/tmp/thu.db node server.js`, r�
 - [ ] Sửa ngày hiệu lực / số quyết định của một dòng quá trình công tác; ô ngày không cho chọn sau hôm nay
 - [ ] Mở hai tab cùng sửa một mục → tab thứ hai nhận thông báo “Dữ liệu vừa được thay đổi…”
 - [ ] Xuất Excel toàn bộ rồi nhập lại → số lượng không đổi, không có cảnh báo “thay đổi” hay “không có trong file”, quá trình công tác còn nguyên
-- [ ] Xem bản in (Ctrl+P) và giao diện điện thoại (DevTools, chiều rộng 375 px)
+- [ ] Xem bản in (Ctrl+P)
+- [ ] Giao diện điện thoại (máy thật hoặc DevTools, chiều rộng 320 px và 375 px), không trang nào bị cuộn ngang:
+  - cuộn xuống thì đầu trang ẩn, cuộn lên thì hiện lại; bấm “Cán bộ đã chuyển khỏi đơn vị” không bị đầu trang che
+  - thanh điều hướng vuốt ngang được, mục đang xem luôn thấy, mép phải mờ khi còn mục khuất
+  - nút *Cập nhật*, menu *Quản trị*, menu tài khoản mở thành bảng chọn ở đáy màn hình, chạm ra ngoài thì đóng
+  - ô tìm ở đầu trang: chạm vào không bị phóng to (iOS), danh sách kết quả không tràn mép phải
+  - Danh mục chuyên đề: ô chọn phòng / đội / lĩnh vực không tràn khi tên dài; Sơ đồ tổ chức: nút chọn phòng xuống dòng
+  - hộp thoại chiếm toàn màn hình, tiêu đề và nút Lưu / Hủy luôn hiện khi cuộn; ô ngày (iOS) không tràn; chọn cán bộ chủ trì / phối hợp: danh sách gợi ý không bị bàn phím che
+  - bảng chéo ở trang đội: cột tên cán bộ đứng yên khi vuốt ngang
 - [ ] Sơ đồ tổ chức: đủ phòng, đội, cán bộ; bấm thử chế độ Gọn, nút từng phòng, ô tìm (tô sáng), “chỉ làm nổi điểm cần chú ý”; thu nhỏ cửa sổ thì thành cây dọc; Ctrl+P ra khổ A4 ngang
 - [ ] Tài khoản `khach` không thấy menu Quản trị; gõ thẳng `#nhap-du-lieu` thì báo không có quyền
 

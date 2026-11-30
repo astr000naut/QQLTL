@@ -28,9 +28,11 @@ function route(){
   $('#nav').innerHTML=NAV.map(([k,t])=>`<a href="#${k}" class="${k===key?'on':''}">${t}</a>`).join('')
     +(isAdmin()?`<details class="menu ${adminOn?'on':''}" id="adminMenu"><summary>Quản trị</summary><div class="mlist">${ADMIN_NAV.map(([k,t])=>`<a href="#${k}">${t}</a>`).join('')}<div class="sep"></div><button type="button" ${act('downloadBackup')}>Tải bản sao lưu dữ liệu</button></div></details>`:'');
   $('#view').innerHTML=html;
-  document.body.classList.toggle('wide', key==='so-do');
+  document.body.classList.toggle('wide', key==='so-do'); document.body.classList.remove('hdr-hide');
+  const on=$('#nav .on'); if(on&&isPhone()) $('#nav').scrollLeft=Math.max(0,on.offsetLeft-$('#nav').offsetLeft-24);   // mục đang xem luôn thấy được
   document.title=(()=>{const t=$('#view h1');return (t&&key!=='tong-quan'?t.textContent.trim()+' – ':'')+'Phân công chuyên đề'})();
   $('#hsearchWrap').hidden=key==='tong-quan'||key==='dang-nhap'; $('#hdrop').hidden=true; $('#hsearch').value='';
+  navHint(); hdrSize();
   bindView(h); window.scrollTo(0,0);
 }
 function bindView(h){
@@ -100,16 +102,35 @@ document.addEventListener('click',e=>{
   const tr=e.target.closest('tr[data-href]');
   if(tr && !e.target.closest('a,button,input,select,label')) location.hash=tr.dataset.href;
 });
-document.addEventListener('toggle',e=>{ // menu quản trị trong thanh điều hướng cuộn ngang: đặt vị trí theo nút
-  const m=e.target; if(!(m.matches&&m.matches('nav.main details.menu'))||!m.open) return;
-  const r=m.querySelector('summary').getBoundingClientRect(), l=m.querySelector('.mlist');
-  l.style.top=(r.bottom+4)+'px'; l.style.left=Math.max(8,Math.min(r.right-230,innerWidth-238))+'px';
+document.addEventListener('toggle',e=>{ // đặt vị trí menu thả xuống để không tràn ra ngoài màn hình
+  const m=e.target; if(!(m.matches&&m.matches('details.menu'))||!m.open) return;
+  const l=m.querySelector('.mlist'); if(!l) return;
+  l.style.top=l.style.left=l.style.right='';
+  if(isPhone()) return;                        // điện thoại: menu hiện ở đáy màn hình (app.css)
+  if(m.closest('nav.main')){                   // menu quản trị trong thanh điều hướng cuộn ngang: đặt theo nút
+    const r=m.querySelector('summary').getBoundingClientRect();
+    l.style.top=(r.bottom+4)+'px'; l.style.left=Math.max(8,Math.min(r.right-230,innerWidth-238))+'px'; return;
+  }
+  if(l.getBoundingClientRect().left<8){ l.style.right='auto'; l.style.left='0' }   // nút nằm sát mép trái: mở menu sang phải
 },true);
 document.addEventListener('keydown',e=>{
   if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&D&&!$('#modalRoot').innerHTML){e.preventDefault();($('#bigq')||$('#hsearch')).focus()}
   if(e.key==='Escape'){ if($('#confirmRoot').innerHTML) closeConfirm(false); else if($('#modalRoot').innerHTML) tryCloseModal(); $('#hdrop').hidden=true; closeMenus(); }
 });
-window.addEventListener('scroll',()=>{ if($('#adminMenu')&&$('#adminMenu').open) closeMenus() },{passive:true});
+// Điện thoại: đầu trang (tiêu đề, ô tìm, thanh điều hướng) ẩn khi cuộn xuống, hiện lại khi cuộn lên
+let lastY=0;
+window.addEventListener('scroll',()=>{
+  if($('#adminMenu')&&$('#adminMenu').open&&!isPhone()) closeMenus();
+  const y=window.scrollY||0, b=document.body;
+  if(!isPhone()||y<80||document.activeElement===$('#hsearch')||document.querySelector('details.menu[open]')){ b.classList.remove('hdr-hide'); lastY=y; return }
+  if(Math.abs(y-lastY)<8) return;
+  b.classList.toggle('hdr-hide', y>lastY); lastY=y;
+},{passive:true});
+// làm mờ mép phải thanh điều hướng khi còn mục bị khuất; ghi chiều cao đầu trang cho scroll-padding (cuộn tới mục không bị che)
+function navHint(){ const n=$('#nav'); if(n&&n.parentNode&&n.parentNode.classList) n.parentNode.classList.toggle('more', n.scrollWidth-n.scrollLeft-n.clientWidth>4) }
+function hdrSize(){ const h=$('header.top'); if(h&&h.offsetHeight&&document.documentElement) document.documentElement.style.setProperty('--hdr-h',h.offsetHeight+'px') }
+$('#nav').addEventListener('scroll',navHint,{passive:true});
+window.addEventListener('resize',()=>{navHint();hdrSize()});
 window.addEventListener('hashchange',route);
 async function logout(){ if(token) await rawApi('apiLogout',token); clearToken(); IMP=null; PB=DOI=CB=CBX=CD=QT=[]; location.hash='dang-nhap'; route(); }
 // giữ phiên khi người dùng chỉ đọc (không gọi máy chủ): báo hoạt động tối đa mỗi 60 giây

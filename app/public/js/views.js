@@ -320,14 +320,14 @@ function pwForm(forced){
 }
 V['doi-mat-khau'] = ()=>`<div style="display:flex;justify-content:center;margin-top:24px">${pwForm(true)}</div>`;
 V['tai-khoan'] = ()=>pagehead('<span>Quản trị</span>', 'Quản lý tài khoản', 'Hệ thống có hai tài khoản: quản trị viên (cập nhật dữ liệu) và tài khoản tra cứu (chỉ xem).', '')+`
-  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start">${pwForm(false)}
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));align-items:start">${pwForm(false)}
     <form class="form panel" id="guestF"><h2 style="margin:0">Mật khẩu tài khoản tra cứu</h2>
       <p class="muted" style="margin:0">Tên đăng nhập: <b>khach</b>. Sau khi đặt mật khẩu mới, mọi máy đang dùng tài khoản tra cứu sẽ phải đăng nhập lại.</p>
       <div class="field"><label for="gp">Mật khẩu mới</label><input id="gp" type="text" autocomplete="off" required><span class="help">${PW_HELP}</span></div>
       <div class="err" id="gErr" role="alert"></div><div><button class="btn pri" type="submit">Đặt mật khẩu</button></div></form></div>`;
 
 V['dang-nhap'] = ()=>`
-  <div class="login"><div class="panel" style="padding:26px 28px">
+  <div class="login"><div class="panel lp">
   <div class="head"><span class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
     <div><h1 style="font-size:22px">Đăng nhập hệ thống</h1><div class="muted sm">Tra cứu phân công chuyên đề</div></div></div>
   <form id="loginF" class="form"><div class="field"><label for="lu">Tên đăng nhập</label><input id="lu" autocomplete="username" autocapitalize="off" spellcheck="false" required></div>

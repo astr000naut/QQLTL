@@ -23,6 +23,18 @@ test('app.css chỉ khai báo mã màu trong :root (đổi bảng màu chỉ c�
   assert.deepEqual(bad, []);
 });
 
+test('app.css: giao diện điện thoại không tràn ngang, menu không ra ngoài mép màn hình', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  // cột lưới tối thiểu cố định ≥ 200px sẽ tràn trên màn hình 320px: phải viết minmax(min(Npx,100%),…)
+  const fixed = [...css.matchAll(/minmax\((\d+)px/g)].filter((m) => +m[1] >= 200).map((m) => m[0]);
+  assert.deepEqual(fixed, []);
+  assert.ok(!/[{;]min-width:\s*3\d\dpx/.test(css.replace(/\.t-pb\{[^}]*\}/, '')), 'không đặt min-width ≥ 300px cố định');
+  const phone = css.slice(css.indexOf('@media(max-width:720px){\n  .bar'));
+  assert.match(phone, /details\.menu > \.mlist[^{]*\{position:fixed;left:8px;right:8px/, 'menu thả xuống thành bảng chọn ở đáy màn hình');
+  assert.match(phone, /\.hsearch input\[type=search\]\{font-size:16px\}/, 'ô tìm ≥ 16px để iOS không tự phóng to');
+  assert.match(css, /\.modal > footer\{position:sticky;bottom:0/, 'nút Lưu / Hủy của hộp thoại luôn hiện trên điện thoại');
+});
+
 test('vẽ trang, hộp thoại, xuất / nhập lại Excel', () => {
   const app = createApp({ DB_PATH: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pc-ui-')), 't.db') });
   const { API, ensureUsers } = app;

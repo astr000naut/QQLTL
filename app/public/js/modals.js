@@ -18,7 +18,8 @@ function openModal(o){
     if(typeof err==='string') toast(err);
   };
   if(o.onDelete) $('#mdel').onclick=o.onDelete;
-  const f=$('#mbody').querySelector('input,select'); if(f) f.focus();
+  // điện thoại: không tự đặt con trỏ vào ô đầu tiên, tránh bàn phím bật lên che nửa hộp thoại
+  const f=$('#mbody').querySelector('input,select'); if(f&&!isPhone()) f.focus();
   return MOD;
 }
 function modalSnapshot(){ return [...$('#mbody').querySelectorAll('input,select,textarea')].filter(x=>x.type!=='search'&&!x.dataset.nosnap).map(x=>x.type==='radio'||x.type==='checkbox'?x.checked:x.value).join('|')+'§'+(MOD?MOD.snap():'') }
@@ -100,8 +101,11 @@ function editCd(id, presetDoi){
   };
   $('#e_chu').onchange=e=>{st.chu=+e.target.value||0;draw()};
   $('#e_phoiSel').onchange=e=>{const v=+e.target.value;if(v){st.phoi.push(v);draw()}};
-  ['lead','co'].forEach(k=>{const q=$('#e_'+k+'q');q.addEventListener('input',()=>drawPick(k));q.addEventListener('focus',()=>drawPick(k));q.addEventListener('blur',()=>setTimeout(()=>{if($('#e_'+k+'p'))drawPick(k)},120))});
-  draw(); armSnapshot(); if(!id) $('#e_ten').focus();
+  ['lead','co'].forEach(k=>{const q=$('#e_'+k+'q');q.addEventListener('input',()=>drawPick(k));
+    // điện thoại: đưa ô tìm lên đầu hộp thoại để danh sách gợi ý không bị bàn phím che
+    q.addEventListener('focus',()=>{drawPick(k); if(isPhone()) setTimeout(()=>q.isConnected&&q.scrollIntoView({block:'start',behavior:'smooth'}),300)});
+    q.addEventListener('blur',()=>setTimeout(()=>{if($('#e_'+k+'p'))drawPick(k)},120))});
+  draw(); armSnapshot(); if(!id&&!isPhone()) $('#e_ten').focus();
 }
 
 const dateField=(id,label,val,help)=>`<div class="field"><label for="${id}">${label}</label><input id="${id}" type="date" value="${esc(val||today())}" max="${today()}">${help?`<span class="help">${help}</span>`:''}</div>`;
