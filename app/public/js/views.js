@@ -27,7 +27,7 @@ V['tong-quan'] = ()=>{
   </div></section>
   ${isAdmin()&&nl.length?`<section class="notice"><b>Cần lưu ý: ${nl.length} chuyên đề chưa có cán bộ chủ trì</b><ul>
     ${nl.slice(0,8).map(c=>`<li><a href="#cd-${c.id}">${esc(c.ma)} · ${esc(c.ten)}</a></li>`).join('')}</ul>${nl.length>8?`<a href="#chuyen-de?chua-chu-tri">Xem tất cả</a>`:''}</section>`:''}
-  <section><div class="row between" style="margin-bottom:12px"><h2 style="margin:0">Danh sách phòng</h2><div class="actions"><a href="#co-cau">Xem cơ cấu tổ chức</a>${isAdmin()?`<button type="button" class="btn" ${act('editPb',0)}>Thêm phòng</button>`:''}</div></div>
+  <section><div class="row between" style="margin-bottom:12px"><h2 style="margin:0">Danh sách phòng</h2><div class="actions"><a href="#so-do">Xem sơ đồ tổ chức</a><a href="#co-cau">Xem cơ cấu tổ chức</a>${isAdmin()?`<button type="button" class="btn" ${act('editPb',0)}>Thêm phòng</button>`:''}</div></div>
   <div class="grid g3">${PB.map(p=>`<a class="panel pbcard" href="#pb-${p.id}">
       <span class="t">${esc(p.ten)}</span>
       <ul>${doiOfPb(p.id).map(d=>`<li>${esc(d.ten)}</li>`).join('')||'<li class="muted">Chưa có đội</li>'}</ul>
@@ -161,7 +161,7 @@ V['pb'] = id=>{
 V['co-cau'] = ()=>{
   if(!PB.length) return noData();
   const codes=(c,vt)=>cdOfCb(c.id).filter(x=>roleIn(x,c.id)===vt).map(x=>cdLink(x.id)).join(', ');
-  return pagehead('', 'Cơ cấu tổ chức', `${PB.length} phòng · ${DOI.length} đội · ${CB.length} cán bộ. Chọn một đội để xem danh sách cán bộ và chuyên đề được phân công.`,
+  return pagehead('', 'Cơ cấu tổ chức', `${PB.length} phòng · ${DOI.length} đội · ${CB.length} cán bộ. Chọn một đội để xem danh sách cán bộ và chuyên đề được phân công. Xem dạng cây ở trang <a href="#so-do">Sơ đồ tổ chức</a>.`,
     actions({admin:[['Thêm phòng','editPb',0],['Thêm đội','editDoi',0],['Thêm cán bộ','editCb',0]]}))+`
   <div class="filters noprint"><input id="ccq" type="search" placeholder="Lọc theo tên phòng, đội hoặc cán bộ…" aria-label="Lọc cơ cấu tổ chức">
     <button type="button" class="btn" id="openAll">Mở tất cả</button><button type="button" class="btn" id="closeAll">Thu gọn</button></div>
@@ -308,7 +308,7 @@ V['tai-khoan'] = ()=>pagehead('<span>Quản trị</span>', 'Quản lý tài kho�
 
 V['dang-nhap'] = ()=>`
   <div class="login"><div class="panel" style="padding:26px 28px">
-  <div class="head"><span class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
+  <div class="head"><span class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
     <div><h1 style="font-size:22px">Đăng nhập hệ thống</h1><div class="muted sm">Tra cứu phân công chuyên đề</div></div></div>
   <form id="loginF" class="form"><div class="field"><label for="lu">Tên đăng nhập</label><input id="lu" autocomplete="username" autocapitalize="off" spellcheck="false" required></div>
   ${pwField('lp','Mật khẩu','current-password')}

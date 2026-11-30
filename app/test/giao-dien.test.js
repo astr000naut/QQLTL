@@ -16,6 +16,13 @@ test('index.html không có mã chạy nội tuyến (CSP script-src \'self\')',
   }
 });
 
+test('app.css chỉ khai báo mã màu trong :root (đổi bảng màu chỉ cần sửa một chỗ)', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.css'), 'utf8');
+  const body = css.replace(/^:root\{[^}]*\}/m, '').replace(/@media print\{[\s\S]*?\n\}/, '');
+  const bad = body.split('\n').filter((l) => /#[0-9a-f]{3,8}\b|rgba?\(/i.test(l));
+  assert.deepEqual(bad, []);
+});
+
 test('vẽ trang, hộp thoại, xuất / nhập lại Excel', () => {
   const app = createApp({ DB_PATH: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pc-ui-')), 't.db') });
   const { API, ensureUsers } = app;
@@ -56,8 +63,17 @@ test('vẽ trang, hộp thoại, xuất / nhập lại Excel', () => {
   vm.runInContext(js + '\n;globalThis.__=(x)=>eval(x);', sandbox);
   const ev = (x) => sandbox.__(x);
   ev('token="t"'); sandbox.__D = d; ev('D=__D; index()');
-  const pages = ['tong-quan', 'chuyen-de', 'co-cau', 'nhap-du-lieu', 'nhat-ky', 'tai-khoan'];
-  for (const p of pages) { const h = ev(`V['${p}']('')`); assert.ok(h.length > 100, p); }
+  const pages = ['tong-quan', 'chuyen-de', 'co-cau', 'so-do', 'nhap-du-lieu', 'nhat-ky', 'tai-khoan'];
+  for (const p of pages) { const h = ev(`V['${p}']('')`); assert.ok(h.length > 100 && !/undefined/.test(h), p); }
+  // sơ đồ tổ chức: đủ phòng, đội, mọi cán bộ đang công tác (không có người đã chuyển đi), đánh dấu điểm cần chú ý
+  const sd = ev(`V['so-do']()`);
+  assert.equal((sd.match(/class="t-pb"/g) || []).length, d.pb.length);
+  assert.equal((sd.match(/class="t-doi"/g) || []).length, d.doi.length);
+  assert.equal((sd.match(/class="t-cb[ "]/g) || []).length, d.cb.filter((c) => c.tt !== 'da_chuyen_di').length);
+  assert.ok(!sd.includes('href="#cb-' + who('A02').id + '"'), 'sơ đồ không gồm cán bộ đã chuyển đi');
+  assert.match(sd, /Chưa có đội trưởng/); assert.match(sd, /Chưa chủ trì chuyên đề nào/);
+  ev(`sdPb=${d.pb[0].id}`); const sd1 = ev('sdTree()'); ev('sdPb=0');
+  assert.equal((sd1.match(/class="t-pb"/g) || []).length, 1); assert.match(sd1, /t-pbs one/);
   for (const c of d.cb) { const h = ev(`V['cb'](${c.id})`); assert.match(h, /Quá trình công tác/); assert.ok(!/undefined/.test(h), 'cb ' + c.ma + ' có "undefined"'); }
   for (const o of d.doi) { const h = ev(`V['doi'](${o.id})`); assert.ok(!/undefined/.test(h), 'doi ' + o.ten); }
   for (const p of d.pb) ev(`V['pb'](${p.id})`);

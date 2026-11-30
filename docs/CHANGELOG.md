@@ -4,6 +4,16 @@ Ghi mới nhất lên đầu. Mỗi mục gồm ngày, commit và các thay đ�
 
 ## [Chưa phát hành]
 
+### 2.2.0: Bảng màu theo nhận diện Công an nhân dân, sơ đồ tổ chức dạng cây
+- **Bảng màu mới:** nền trắng ngà, thanh tiêu đề đỏ viền vàng, nút và liên kết xanh ô liu, vàng đánh dấu đội trưởng / đội phó / chủ trì. Cảnh báo đổi sang cam gạch (khác màu đỏ nhận diện) và luôn kèm chữ. Mọi cặp chữ/nền đạt tương phản WCAG AA. Không dùng công an hiệu.
+- Mọi mã màu chỉ khai báo trong `:root` của `app.css` (có kiểm thử); đổi bảng màu chỉ cần sửa một chỗ.
+- **Trang Sơ đồ tổ chức** (`#so-do`, trên thanh menu): cây đơn vị → phòng → đội → cán bộ, hiện luôn danh sách cán bộ.
+  - Mỗi đội: số cán bộ, số chuyên đề (chủ trì); cán bộ xếp lưới nhiều cột, ĐT/ĐP lên đầu, kèm mã và số chuyên đề.
+  - Dùng được với đơn vị đông người: chế độ *Gọn* (chỉ họ tên), xem riêng từng phòng, ô tìm tô sáng cán bộ / đội / phòng trên sơ đồ.
+  - Đánh dấu điểm cần chú ý: đội chưa có đội trưởng, đội chưa chủ trì chuyên đề nào, cán bộ chưa được phân công (viền đứt). Có tùy chọn chỉ làm nổi các điểm này.
+  - Màn hình hẹp chuyển thành cây dọc; bản in khổ A4 ngang.
+- `#so-do` không còn là bí danh của `#co-cau`. Không đổi máy chủ, API hay CSDL.
+
 ### 2.1.0: Mã cán bộ, quá trình công tác, cán bộ chuyển khỏi đơn vị
 - **Mã cán bộ** duy nhất cho từng người; họ tên được trùng, kể cả trong cùng đội. Tìm kiếm, cơ cấu tổ chức, ô chọn cán bộ đều hiện và tìm được theo mã.
 - **Quá trình công tác**: ghi tiếp nhận, điều chuyển, thay đổi chức vụ, chuyển khỏi đơn vị, kèm ngày hiệu lực, số quyết định, lý do, ghi chú. Hiện trên trang cán bộ; trang đội có mục “Biến động cán bộ của đội”. Sửa / xóa được từng dòng.

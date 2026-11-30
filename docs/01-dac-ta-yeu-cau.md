@@ -64,6 +64,7 @@ Cán bộ đã chuyển khỏi đơn vị: không thuộc đội nào, không c�
 | TC-06 | Trang đội | Chuyên đề của đội, cán bộ của đội, cán bộ đội khác tham gia; **biến động cán bộ của đội** (ai chuyển đến, chuyển đi, đổi chức vụ); bảng chéo cán bộ × chuyên đề (ký hiệu C/P) để in. |
 | TC-07 | Trang phòng | Các đội (đội trưởng, số cán bộ, số chuyên đề), chuyên đề của phòng, lọc theo đội. |
 | TC-08 | Cơ cấu tổ chức | Sơ đồ phòng › đội › cán bộ (kèm mã cán bộ), có ô lọc theo tên hoặc mã; cuối trang là danh sách **cán bộ đã chuyển khỏi đơn vị**. |
+| TC-08b | Sơ đồ tổ chức | Cây đơn vị › phòng › đội › cán bộ, hiện luôn danh sách cán bộ; chế độ Gọn, xem từng phòng, tô sáng khi tìm; đánh dấu đội chưa có đội trưởng, đội chưa chủ trì chuyên đề, cán bộ chưa được phân công. In khổ A4 ngang. |
 | TC-09 | In | Mọi trang có bản in riêng (ẩn menu, có dòng “Ngày in”). Giao diện điện thoại hiển thị dạng thẻ. |
 
 ### Quản trị (chỉ `quantri`)

@@ -1,9 +1,9 @@
 'use strict';
 // Điều hướng theo #hash, sự kiện toàn trang
 /* ===== Điều hướng ===== */
-const NAV=[['tong-quan','Tra cứu'],['chuyen-de','Chuyên đề'],['co-cau','Cơ cấu tổ chức']];
+const NAV=[['tong-quan','Tra cứu'],['chuyen-de','Chuyên đề'],['co-cau','Cơ cấu tổ chức'],['so-do','Sơ đồ tổ chức']];
 const ADMIN_NAV=[['nhap-du-lieu','Nhập dữ liệu từ Excel'],['nhat-ky','Nhật ký hệ thống'],['tai-khoan','Quản lý tài khoản']];
-const ALIAS={'so-do':'co-cau','nhap-excel':'nhap-du-lieu'};
+const ALIAS={'nhap-excel':'nhap-du-lieu'};
 function route(){
   closeModal(true); closeConfirm(false); closeMenus();
   let h=(location.hash||'#tong-quan').slice(1);
@@ -28,12 +28,14 @@ function route(){
   $('#nav').innerHTML=NAV.map(([k,t])=>`<a href="#${k}" class="${k===key?'on':''}">${t}</a>`).join('')
     +(isAdmin()?`<details class="menu ${adminOn?'on':''}" id="adminMenu"><summary>Quản trị</summary><div class="mlist">${ADMIN_NAV.map(([k,t])=>`<a href="#${k}">${t}</a>`).join('')}<div class="sep"></div><button type="button" ${act('downloadBackup')}>Tải bản sao lưu dữ liệu</button></div></details>`:'');
   $('#view').innerHTML=html;
+  document.body.classList.toggle('wide', key==='so-do');
   document.title=(()=>{const t=$('#view h1');return (t&&key!=='tong-quan'?t.textContent.trim()+' – ':'')+'Phân công chuyên đề'})();
   $('#hsearchWrap').hidden=key==='tong-quan'||key==='dang-nhap'; $('#hdrop').hidden=true; $('#hsearch').value='';
   bindView(h); window.scrollTo(0,0);
 }
 function bindView(h){
   const bq=$('#bigq'); if(bq) bindSearch(bq,$('#bigres'));
+  if($('#sdtree')) bindSoDo();
   if($('#ft')){['#fq','#fpb','#fdoi','#flv','#fnl'].forEach(s=>$(s).addEventListener('input',renderCdTable));renderCdTable()}
   if($('#pbf')) $('#pbf').querySelectorAll('button').forEach(b=>b.onclick=()=>{
     $('#pbf').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
