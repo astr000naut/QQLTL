@@ -7,7 +7,7 @@
 | Địa chỉ | `https://dngnguyen.online/qltl/` |
 | Máy chủ web | nginx, `/etc/nginx/sites-available/dngnguyen.online`: `location /qltl/ → proxy_pass http://127.0.0.1:3010/`, gửi `X-Real-IP`, `client_max_body_size 2m`; chứng chỉ Let's Encrypt (Certbot) |
 | Dịch vụ | systemd `qltl`, tệp `/etc/systemd/system/qltl.service`, chạy bằng user `qltl` |
-| Mã nguồn đang chạy | `/opt/qltl/` (`server.js`, `public/`, `package.json`, `README.md`), chủ sở hữu `root` |
+| Mã nguồn đang chạy | `/opt/qltl/` (`server.js`, `src/`, `public/`, `package.json`, `README.md`), chủ sở hữu `root` |
 | Dữ liệu | `/var/lib/qltl/phancong.db` (+ `-wal`, `-shm`), chủ sở hữu `qltl`, quyền thư mục `700` |
 | Sao lưu | `/var/lib/qltl/backup/` |
 | Node.js | `/usr/bin/node`, v22.22 (yêu cầu ≥ 22.13) |
@@ -15,7 +15,7 @@
 
 Biến môi trường trong unit: `HOST=127.0.0.1`, `PORT=3010`, `DB_PATH=/var/lib/qltl/phancong.db`, `TRUST_PROXY=1`. Unit có `ProtectSystem=strict`, `ProtectHome=true`, `NoNewPrivileges`, `PrivateTmp`; chỉ ghi được vào `/var/lib/qltl`. `Restart=always` sau 5 giây.
 
-Các thông số còn lại (thời hạn phiên, số lần nhập sai, số bản sao lưu) nằm ở khối `CFG` đầu `server.js`.
+Các thông số còn lại (thời hạn phiên, số lần nhập sai, số bản sao lưu) nằm ở `loadConfig()` trong `src/config.js`.
 
 ## 6.2. Sao lưu
 
@@ -54,21 +54,36 @@ Hiện triển khai bằng cách chép tay từ `/root/QQLTL/app` sang `/opt/qlt
 
 ```bash
 cd /root/QQLTL/app
-node test.js                                   # 1. Kiểm thử phải qua hết
+node scripts/kiem-tra.js && node --test       # 1. Kiểm tra cú pháp, kiểm thử phải qua hết (máy chủ không có npm)
 git status                                     # 2. Đã commit chưa
 STAMP=$(date +%Y%m%d%H%M%S)                    # 3. Lưu lại mã đang chạy
 sudo mkdir -p /var/lib/qltl/backup/ma-truoc-$STAMP
-sudo cp -r /opt/qltl/server.js /opt/qltl/public /var/lib/qltl/backup/ma-truoc-$STAMP/
-sudo cp server.js package.json README.md /opt/qltl/    # 4. Chép mã mới (không chép test.js, data/)
-sudo cp -r public/. /opt/qltl/public/
+sudo cp -a /opt/qltl/. /var/lib/qltl/backup/ma-truoc-$STAMP/
+sudo rm -rf /opt/qltl/src /opt/qltl/public     # 4. Chép mã mới (không chép test/, scripts/, data/)
+sudo cp -r server.js package.json README.md src public /opt/qltl/
 sudo systemctl restart qltl                    # 5. Khởi động lại
 systemctl status qltl --no-pager
 curl -s http://127.0.0.1:3010/healthz          # 6. Kiểm tra: {"ok":true}
 journalctl -u qltl -n 30 --no-pager
 ```
-Mở trang web, đăng nhập và kiểm tra nhanh vài trang. Nếu có lỗi, chép lại thư mục `ma-truoc-$STAMP` vào `/opt/qltl` rồi khởi động lại dịch vụ.
+Bước 4 xóa `src/` và `public/` cũ trước khi chép để không sót tệp đã bị bỏ ở bản mới. Mở trang web, đăng nhập và kiểm tra nhanh vài trang; nhớ tải lại trang (Ctrl+F5) để trình duyệt lấy CSS/JS mới. Nếu có lỗi: `sudo rm -rf /opt/qltl/src /opt/qltl/public && sudo cp -a /var/lib/qltl/backup/ma-truoc-$STAMP/. /opt/qltl/` rồi khởi động lại dịch vụ.
 
-Kiểm tra bản đang chạy có khớp git không: `diff -r /root/QQLTL/app/public /opt/qltl/public && diff /root/QQLTL/app/server.js /opt/qltl/server.js`.
+**Bản mới có thay đổi schema** (ví dụ 2.0 → 2.1): dữ liệu được nâng cấp tự động khi dịch vụ khởi động lại. Thứ tự làm:
+1. Thử trước trên bản sao DB thật. Lệnh dưới đây in số cán bộ, phân công, số dòng quá trình công tác và kết quả kiểm tra toàn vẹn, rồi xóa bản sao:
+   ```bash
+   T=$(mktemp -d) && sudo chown qltl "$T"
+   sudo -u qltl node -e "new (require('node:sqlite').DatabaseSync)('/var/lib/qltl/phancong.db',{readOnly:true}).exec(\"VACUUM INTO '$T/p.db'\")"
+   cd /root/QQLTL/app && node -e "const {db,close}=require('./src/app').createApp({DB_PATH:'$T/p.db'});const c=t=>db.prepare('SELECT COUNT(*) n FROM '+t).get().n;console.log(c('can_bo'),c('phan_cong'),c('qua_trinh_cong_tac'),db.prepare('PRAGMA user_version').get(),db.prepare('PRAGMA integrity_check').get());close()"
+   rm -rf "$T"
+   ```
+   Số cán bộ và số phân công phải bằng số trước khi nâng cấp.
+2. Tải bản sao lưu dữ liệu từ giao diện.
+3. Triển khai như trên.
+4. Đọc `journalctl -u qltl -n 30`: phải có dòng “Đã nâng cấp dữ liệu…”. Bản sao lưu tự động nằm ở `/var/lib/qltl/backup/truoc-nang-cap-*.db`.
+
+Nếu phải quay về mã cũ sau khi đã nâng cấp: mã cũ không làm việc đúng với DB mới (ví dụ không thêm được cán bộ vì thiếu mã). Khi đó phải khôi phục cả `truoc-nang-cap-*.db` (theo 6.3) cùng với mã cũ. Mọi thay đổi sau khi nâng cấp sẽ mất.
+
+Kiểm tra bản đang chạy có khớp git không: `cd /root/QQLTL/app && for x in server.js src public; do diff -r $x /opt/qltl/$x; done` (không in gì là khớp).
 
 ## 6.5. Việc quản trị thường gặp
 

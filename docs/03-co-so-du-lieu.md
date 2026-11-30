@@ -3,7 +3,7 @@
 - Hệ quản trị: SQLite qua `node:sqlite` (`DatabaseSync`).
 - Tệp: biến môi trường `DB_PATH`. Bản chạy thật dùng `/var/lib/qltl/phancong.db`; khi chạy thử mặc định là `app/data/phancong.db`.
 - Chế độ: `journal_mode = WAL`, `synchronous = NORMAL`, `foreign_keys = ON`. Vì vậy cạnh tệp `.db` luôn có `-wal` và `-shm`; **không** sao chép riêng tệp `.db` khi dịch vụ đang chạy (xem [06](06-van-hanh.md)).
-- Schema được tạo bằng `CREATE TABLE IF NOT EXISTS` ở đầu `server.js` mỗi lần khởi động.
+- Lược đồ được tạo và nâng cấp bằng các bước đánh số trong `app/src/db/migrations.js`. Mỗi lần khởi động, bước nào chưa chạy thì chạy (xem 3.5). Số bước đã chạy lưu ở `PRAGMA user_version`; bản 2.1 là `2`.
 
 ## 3.1. Sơ đồ quan hệ
 
@@ -15,6 +15,8 @@ erDiagram
     chuyen_de ||--|{ chuyen_de_doi : "do (CASCADE)"
     chuyen_de ||--o{ phan_cong : "gồm (CASCADE)"
     can_bo ||--o{ phan_cong : "tham gia (CASCADE)"
+    can_bo ||--o{ qua_trinh_cong_tac : "có (CASCADE)"
+    doi |o--o{ qua_trinh_cong_tac : "tu_doi_id / den_doi_id (SET NULL)"
 
     phong_ban {
         int id PK
@@ -30,10 +32,22 @@ erDiagram
     }
     can_bo {
         int id PK
+        text ma_cb UK
         int doi_id FK
         text ho_ten
         text chuc_vu
+        text trang_thai
         int thu_tu
+    }
+    qua_trinh_cong_tac {
+        int id PK
+        int can_bo_id FK
+        text ngay
+        text loai
+        int tu_doi_id FK
+        int den_doi_id FK
+        text so_quyet_dinh
+        text ly_do
     }
     chuyen_de {
         int id PK
@@ -79,10 +93,37 @@ Các bảng hệ thống `users`, `sessions`, `log`, `meta` không có khóa ngo
 | Cột | Kiểu | Ràng buộc | Ý nghĩa |
 |---|---|---|---|
 | `id` | INTEGER | PK | |
-| `doi_id` | INTEGER | FK → `doi.id` ON DELETE RESTRICT | |
-| `ho_ten` | TEXT | NOT NULL; UNIQUE (`doi_id`, `ho_ten`) | |
-| `chuc_vu` | TEXT | CHECK IN (`DT`,`DP`,`CB`), mặc định `CB` | Đội trưởng / Đội phó / Cán bộ |
+| `ma_cb` | TEXT | NOT NULL, UNIQUE, `COLLATE NOCASE` | Mã cán bộ (≤ 30 ký tự: chữ, số, `. _ / -`). Tự cấp `CB0001`… nếu bỏ trống. |
+| `doi_id` | INTEGER | FK → `doi.id` ON DELETE RESTRICT; **NULL khi đã chuyển đi** | Đội hiện tại |
+| `ho_ten` | TEXT | NOT NULL (được trùng) | |
+| `chuc_vu` | TEXT | CHECK IN (`DT`,`DP`,`CB`), mặc định `CB` | Chức vụ hiện tại (với người đã chuyển đi: chức vụ cuối cùng) |
+| `trang_thai` | TEXT | CHECK IN (`dang_cong_tac`,`da_chuyen_di`) | |
 | `thu_tu` | INTEGER | | Thứ tự trong đội |
+
+Ràng buộc bảng: `CHECK ((trang_thai = 'dang_cong_tac') = (doi_id IS NOT NULL))`. Người đang công tác luôn có đội; người đã chuyển đi không có đội.
+
+### `qua_trinh_cong_tac`: lịch sử công tác của cán bộ
+| Cột | Kiểu | Ràng buộc | Ý nghĩa |
+|---|---|---|---|
+| `id` | INTEGER | PK | Thứ tự ghi |
+| `can_bo_id` | INTEGER | FK → `can_bo` ON DELETE CASCADE | |
+| `ngay` | TEXT | `YYYY-MM-DD`; **NULL với `khoi_tao`** | Ngày hiệu lực |
+| `loai` | TEXT | CHECK IN (`khoi_tao`,`tiep_nhan`,`dieu_chuyen`,`chuc_vu`,`chuyen_di`) | Bắt đầu theo dõi / Tiếp nhận / Điều chuyển / Thay đổi chức vụ / Chuyển khỏi đơn vị |
+| `tu_doi_id`, `den_doi_id` | INTEGER | FK → `doi` ON DELETE SET NULL | Đội cũ / đội mới (để tạo liên kết, lọc theo đội) |
+| `tu_doi`, `tu_phong`, `tu_chuc_vu` | TEXT | mặc định `''` | Vị trí cũ, **chụp lại tên tại thời điểm ghi** |
+| `den_doi`, `den_phong`, `den_chuc_vu` | TEXT | mặc định `''` | Vị trí mới |
+| `so_quyet_dinh`, `ly_do`, `ghi_chu` | TEXT | ≤ 100 / 200 / 1000 ký tự | Lý do bắt buộc với `chuyen_di` |
+| `nguoi_ghi`, `ghi_luc` | TEXT | | Tài khoản và thời điểm ghi (giờ VN) |
+
+Chỉ mục: `idx_qt_cb(can_bo_id)`. Thứ tự hiển thị: dòng không có ngày trước, rồi theo `ngay`, `id`.
+
+| Loại | Vị trí cũ | Vị trí mới | Sinh ra khi |
+|---|---|---|---|
+| `khoi_tao` | trống | đội, chức vụ lúc bắt đầu theo dõi | Nâng cấp DB cũ; nhập Excel lần đầu (người chưa có mã trong DB) |
+| `tiep_nhan` | trống | đội, chức vụ | Thêm cán bộ; tiếp nhận trở lại; nhập Excel đổi “Đã chuyển đi” → đang công tác |
+| `dieu_chuyen` | đội, chức vụ cũ | đội, chức vụ mới | Đổi đội (có thể kèm đổi chức vụ) |
+| `chuc_vu` | chức vụ cũ | chức vụ mới (cùng đội) | Chỉ đổi chức vụ |
+| `chuyen_di` | đội, chức vụ cuối | trống | Chuyển khỏi đơn vị |
 
 ### `chuyen_de`
 | Cột | Kiểu | Ràng buộc | Ý nghĩa |
@@ -121,6 +162,8 @@ Chỉ mục: `idx_pc_cb(can_bo_id)`. Thứ tự hiển thị theo `rowid` (thứ
 | `log` | `n` PK, `t` (giờ VN, `YYYY-MM-DD HH:MM:SS`), `u` (tài khoản), `a` (hành động), `d` (chi tiết ≤ 2000 ký tự) | **Không tự dọn**; giao diện chỉ hiện 300 dòng cuối. |
 | `meta` | `k` PK, `v` | Hiện chỉ có `ver`: phiên bản dữ liệu dùng cho khóa lạc quan. |
 
+Nhật ký do hệ thống tự ghi (ví dụ khi nâng cấp dữ liệu) dùng tài khoản `he_thong`.
+
 ## 3.4. Ánh xạ tên giữa DB và API
 
 `snapshot()` đổi tên cột cho gọn khi gửi xuống trình duyệt:
@@ -129,18 +172,44 @@ Chỉ mục: `idx_pc_cb(can_bo_id)`. Thứ tự hiển thị theo `rowid` (thứ
 |---|---|
 | `phong_ban.viet_tat` | `pb[].vt` |
 | `doi.phong_ban_id` | `doi[].pb` |
-| `can_bo.doi_id`, `ho_ten`, `chuc_vu` | `cb[].doi`, `ten`, `cv` |
+| `can_bo.ma_cb`, `doi_id`, `ho_ten`, `chuc_vu`, `trang_thai` | `cb[].ma`, `doi` (null khi đã chuyển đi), `ten`, `cv`, `tt` |
+| `qua_trinh_cong_tac` | `qt[]` = `{id, cb, ngay, loai, tu:{doi, ten, pb, cv}, den:{…}, qd, lyDo, gc, luc}` |
 | `chuyen_de.linh_vuc`, `ghi_chu` | `cd[].lv`, `mota` |
 | `chuyen_de_doi` | `cd[].dois` = mảng id đội, đội chủ trì đứng đầu |
 | `phan_cong` | `cd[].pc` = `[{cb, vt}]`, `vt`: `'c'` chủ trì / `'p'` phối hợp |
 
 ## 3.5. Thay đổi schema (migration)
 
-Chưa có cơ chế migration. `CREATE TABLE IF NOT EXISTS` **không** thêm cột vào bảng đã có. Khi cần đổi schema:
+Các bước nâng cấp nằm trong mảng `MIGRATIONS` của `app/src/db/migrations.js`. Mỗi bước có số `v` tăng dần. Khi mở DB, `openStore()` gọi `migrate()`, hàm này:
+1. đọc `PRAGMA user_version` (DB mới tinh và DB tạo bởi bản 2.0 đều là `0`);
+2. nếu còn bước chưa chạy **và** DB đã có bảng: sao lưu ra `backup/truoc-nang-cap-<thời gian>.db`, rồi in ra màn hình các bước đã chạy và đường dẫn bản sao lưu;
+3. đặt `PRAGMA foreign_keys = OFF`, rồi chạy từng bước **trong một giao dịch riêng**: `up(db)`, sau đó `PRAGMA foreign_key_check` (có lỗi thì hủy bước), sau đó `PRAGMA user_version = v`;
+4. bật lại `foreign_keys`.
 
-1. Tải bản sao lưu (hoặc làm theo [06 – Sao lưu](06-van-hanh.md#62-sao-lưu)).
-2. Viết lệnh `ALTER TABLE …` chạy có điều kiện trong `server.js`, đọc phiên bản schema từ `meta` (ví dụ khóa `schema`), và tăng phiên bản sau khi chạy.
-3. Thêm trường hợp kiểm thử trong `test.js`.
-4. Cập nhật tài liệu này.
+DB mới tinh cũng chạy lần lượt từ bước 1. Vì vậy lược đồ hiện hành là kết quả chạy hết các bước, không có định nghĩa bảng nào nằm ngoài `migrations.js`.
+
+| Bước | Nội dung |
+|---|---|
+| 1 | Lược đồ 2.0: `users, phong_ban, doi, can_bo` (bản cũ), `chuyen_de, chuyen_de_doi, phan_cong, log, sessions, meta`, chỉ mục. Mọi lệnh đều `IF NOT EXISTS`, nên DB của bản 2.0 chạy lại bước này không thay đổi gì. |
+| 2 | Bản 2.1: mã cán bộ, trạng thái, quá trình công tác (chi tiết bên dưới). |
+
+### Bước 2: nâng cấp 2.0 → 2.1 (mã cán bộ, trạng thái, quá trình công tác)
+1. Nếu bảng `can_bo` chưa có cột `ma_cb`:
+   - tạo `can_bo_moi` theo lược đồ mới;
+   - chép dữ liệu, **giữ nguyên `id`** (nên `phan_cong` không phải đổi); mã cán bộ = `printf('CB%04d', id)`; trạng thái `dang_cong_tac`;
+   - `DROP TABLE can_bo`, rồi đổi tên `can_bo_moi` thành `can_bo`.
+
+   Nếu đã có cột `ma_cb` (DB do mã 2.1 lúc chưa phát hành tạo ra) thì bỏ qua phần này.
+2. Tạo bảng `qua_trinh_cong_tac` và chỉ mục `idx_qt_cb`.
+3. Nếu vừa dựng lại bảng và có cán bộ: mỗi người được ghi một dòng `khoi_tao` (không có ngày, ghi chú “Có từ trước khi bổ sung quá trình công tác”), và nhật ký có dòng “Nâng cấp dữ liệu”.
+
+Lý do phải dựng lại bảng là bỏ ràng buộc UNIQUE (`doi_id`, `ho_ten`) cũ: SQLite không xóa được ràng buộc bằng `ALTER TABLE`. Kiểm thử ở `test/nang-cap.test.js`: dựng một DB theo lược đồ 2.0, chạy nâng cấp hai lần rồi kiểm tra kết quả; ngoài ra kiểm tra DB mới tinh.
+
+### Quy trình khi đổi lược đồ lần sau
+1. **Thêm** một phần tử `{ v: 3, ten, up(db, { now }) { … } }` vào cuối `MIGRATIONS`. Không sửa bước đã phát hành, vì DB thật đã chạy nó rồi.
+2. Bước phải tự chứa: chỉ dùng SQL và hằng số trong `migrations.js`, không gọi hàm nghiệp vụ (vì các hàm đó còn thay đổi về sau). Muốn thêm cột thì dùng `ALTER TABLE … ADD COLUMN`. Muốn đổi ràng buộc thì dựng lại bảng như bước 2.
+3. Thêm kiểm thử vào `test/nang-cap.test.js` với DB ở bước trước.
+4. Thử trên bản sao DB thật trước (xem [06](06-van-hanh.md#64-cập-nhật-mã-nguồn-triển-khai-bản-mới)).
+5. Cập nhật mục 3.2–3.4 và bảng các bước ở trên.
 
 Lịch sử: bản 1.x (“Theo dõi hồ sơ”) dùng tệp `qltl.db` với mô hình hồ sơ. Bản 2.0 dùng **tệp mới** `phancong.db` thay vì migrate. Tệp cũ hiện không còn trên máy chủ.

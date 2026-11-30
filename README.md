@@ -11,7 +11,7 @@ Web app nội bộ để tra cứu **chuyên đề nào do ai phụ trách, thu�
 |---|---|
 | `app/` | **Mã nguồn hiện hành** (máy chủ, giao diện, kiểm thử). Xem `app/README.md` để chạy nhanh. |
 | `docs/` | **Bộ tài liệu dự án** (đặc tả, thiết kế, vận hành). |
-| `Code.gs`, `Index.html`, `appsscript.json`, `HUONG_DAN_CAI_DAT.md`, `BAT_DAU_NHANH.md` | ⚠️ **Phiên bản cũ “Theo dõi hồ sơ”** chạy trên Google Apps Script. Không còn dùng; chỉ giữ để tham khảo. |
+| `legacy/` | ⚠️ **Phiên bản cũ “Theo dõi hồ sơ”** chạy trên Google Apps Script. Không còn dùng; chỉ giữ để tham khảo. |
 
 ## Bộ tài liệu
 
