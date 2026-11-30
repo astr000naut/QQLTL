@@ -16,6 +16,8 @@ erDiagram
     chuyen_de ||--o{ phan_cong : "gồm (CASCADE)"
     can_bo ||--o{ phan_cong : "tham gia (CASCADE)"
     can_bo ||--o{ qua_trinh_cong_tac : "có (CASCADE)"
+    can_bo ||--o{ lich_su_phan_cong : "đã từng phụ trách (CASCADE)"
+    chuyen_de |o--o{ lich_su_phan_cong : "chuyen_de_id (SET NULL)"
     doi |o--o{ qua_trinh_cong_tac : "tu_doi_id / den_doi_id (SET NULL)"
 
     phong_ban {
@@ -66,6 +68,18 @@ erDiagram
         int chuyen_de_id PK
         int can_bo_id PK
         text vai_tro
+        text tu_ngay
+    }
+    lich_su_phan_cong {
+        int id PK
+        int can_bo_id FK
+        int chuyen_de_id FK
+        text cd_ma
+        text cd_ten
+        text vai_tro
+        text tu_ngay
+        text den_ngay
+        text ly_do
     }
 ```
 
@@ -150,8 +164,24 @@ Chỉ mục: `idx_cdd_doi(doi_id)`.
 | `chuyen_de_id` | INTEGER | PK, FK → `chuyen_de` ON DELETE CASCADE | |
 | `can_bo_id` | INTEGER | PK, FK → `can_bo` ON DELETE CASCADE | |
 | `vai_tro` | TEXT | CHECK IN (`chu_tri`,`phoi_hop`) | |
+| `tu_ngay` | TEXT | có thể NULL | Ngày bắt đầu phụ trách `YYYY-MM-DD` (bản 2.3). NULL với phân công có từ trước bản 2.3. Sửa chuyên đề mà giữ nguyên người và vai trò thì giữ ngày cũ. |
 
 Chỉ mục: `idx_pc_cb(can_bo_id)`. Thứ tự hiển thị theo `rowid` (thứ tự thêm vào).
+
+### `lich_su_phan_cong`: các lượt phụ trách chuyên đề đã kết thúc (bản 2.3)
+| Cột | Kiểu | Ràng buộc | Ý nghĩa |
+|---|---|---|---|
+| `id` | INTEGER | PK, AUTOINCREMENT | |
+| `can_bo_id` | INTEGER | NOT NULL, FK → `can_bo` ON DELETE CASCADE | Xóa cán bộ (nhập nhầm) thì xóa theo |
+| `chuyen_de_id` | INTEGER | FK → `chuyen_de` ON DELETE SET NULL | NULL khi chuyên đề đã bị xóa |
+| `cd_ma`, `cd_ten` | TEXT | NOT NULL | Mã, tên chuyên đề **tại thời điểm kết thúc** (vẫn đọc được khi chuyên đề bị xóa) |
+| `vai_tro` | TEXT | CHECK IN (`chu_tri`,`phoi_hop`) | |
+| `tu_ngay` | TEXT | có thể NULL | Lấy từ `phan_cong.tu_ngay`; NULL nếu không rõ hoặc sau ngày kết thúc |
+| `den_ngay` | TEXT | NOT NULL | Ngày kết thúc: ngày hiệu lực của điều chuyển / chuyển đi; ngày thao tác với các trường hợp khác |
+| `ly_do` | TEXT | | “Điều chuyển sang <đội>”, “Chuyển khỏi đơn vị: <lý do>”, “Gỡ khỏi chuyên đề”, “Đổi vai trò”, “Chuyên đề bị xóa”, “Cập nhật từ file Excel” |
+| `nguoi_ghi`, `ghi_luc` | TEXT | | Tài khoản và thời điểm ghi |
+
+Chỉ mục: `idx_lspc_cb(can_bo_id)`, `idx_lspc_cd(chuyen_de_id)`. Mọi chỗ gỡ phân công đều đi qua `endPc()` trong `src/qua-trinh.js` (chép sang bảng này rồi mới xóa khỏi `phan_cong`); riêng xóa cán bộ thì không ghi lịch sử.
 
 ## 3.3. Bảng hệ thống
 
@@ -176,7 +206,8 @@ Nhật ký do hệ thống tự ghi (ví dụ khi nâng cấp dữ liệu) dùng
 | `qua_trinh_cong_tac` | `qt[]` = `{id, cb, ngay, loai, tu:{doi, ten, pb, cv}, den:{…}, qd, lyDo, gc, luc}` |
 | `chuyen_de.linh_vuc`, `ghi_chu` | `cd[].lv`, `mota` |
 | `chuyen_de_doi` | `cd[].dois` = mảng id đội, đội chủ trì đứng đầu |
-| `phan_cong` | `cd[].pc` = `[{cb, vt}]`, `vt`: `'c'` chủ trì / `'p'` phối hợp |
+| `phan_cong` | `cd[].pc` = `[{cb, vt, tu}]`, `vt`: `'c'` chủ trì / `'p'` phối hợp; `tu`: ngày bắt đầu (`''` nếu không rõ) |
+| `lich_su_phan_cong` | `ls[]` = `{id, cb, cd (null nếu đã xóa), ma, ten, vt, tu, den, lyDo}`, mới nhất trước |
 
 ## 3.5. Thay đổi schema (migration)
 
@@ -192,6 +223,7 @@ DB mới tinh cũng chạy lần lượt từ bước 1. Vì vậy lược đồ
 |---|---|
 | 1 | Lược đồ 2.0: `users, phong_ban, doi, can_bo` (bản cũ), `chuyen_de, chuyen_de_doi, phan_cong, log, sessions, meta`, chỉ mục. Mọi lệnh đều `IF NOT EXISTS`, nên DB của bản 2.0 chạy lại bước này không thay đổi gì. |
 | 2 | Bản 2.1: mã cán bộ, trạng thái, quá trình công tác (chi tiết bên dưới). |
+| 3 | Bản 2.3: `ALTER TABLE phan_cong ADD COLUMN tu_ngay` (bỏ qua nếu đã có), tạo bảng `lich_su_phan_cong` và hai chỉ mục. Không đổi dữ liệu có sẵn. |
 
 ### Bước 2: nâng cấp 2.0 → 2.1 (mã cán bộ, trạng thái, quá trình công tác)
 1. Nếu bảng `can_bo` chưa có cột `ma_cb`:
@@ -206,7 +238,7 @@ DB mới tinh cũng chạy lần lượt từ bước 1. Vì vậy lược đồ
 Lý do phải dựng lại bảng là bỏ ràng buộc UNIQUE (`doi_id`, `ho_ten`) cũ: SQLite không xóa được ràng buộc bằng `ALTER TABLE`. Kiểm thử ở `test/nang-cap.test.js`: dựng một DB theo lược đồ 2.0, chạy nâng cấp hai lần rồi kiểm tra kết quả; ngoài ra kiểm tra DB mới tinh.
 
 ### Quy trình khi đổi lược đồ lần sau
-1. **Thêm** một phần tử `{ v: 3, ten, up(db, { now }) { … } }` vào cuối `MIGRATIONS`. Không sửa bước đã phát hành, vì DB thật đã chạy nó rồi.
+1. **Thêm** một phần tử `{ v: 4, ten, up(db, { now }) { … } }` vào cuối `MIGRATIONS`. Không sửa bước đã phát hành, vì DB thật đã chạy nó rồi.
 2. Bước phải tự chứa: chỉ dùng SQL và hằng số trong `migrations.js`, không gọi hàm nghiệp vụ (vì các hàm đó còn thay đổi về sau). Muốn thêm cột thì dùng `ALTER TABLE … ADD COLUMN`. Muốn đổi ràng buộc thì dựng lại bảng như bước 2.
 3. Thêm kiểm thử vào `test/nang-cap.test.js` với DB ở bước trước.
 4. Thử trên bản sao DB thật trước (xem [06](06-van-hanh.md#64-cập-nhật-mã-nguồn-triển-khai-bản-mới)).

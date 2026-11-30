@@ -58,10 +58,13 @@ Khi không tìm thấy tên, hệ thống gợi ý tên gần nhất (khoảng c
 2. Sao lưu vào `<thư mục DB>/backup/truoc-nhap-YYYYMMDDHHMMSS.db` bằng `VACUUM INTO`. Chỉ giữ 10 bản `truoc-nhap-*.db` mới nhất (`CFG.KEEP_BACKUPS`).
 3. Trong **một giao dịch**:
    - đọc quá trình công tác hiện có và so sánh cán bộ theo mã (`importDiff`);
-   - xóa `phan_cong, qua_trinh_cong_tac, chuyen_de_doi, chuyen_de, can_bo, doi, phong_ban`, rồi ghi lại theo thứ tự trong file (thứ tự dòng trở thành `thu_tu`);
+   - đọc phân công và lịch sử phân công hiện có, khóa theo (mã cán bộ, mã chuyên đề);
+   - xóa `lich_su_phan_cong, phan_cong, qua_trinh_cong_tac, chuyen_de_doi, chuyen_de, can_bo, doi, phong_ban`, rồi ghi lại theo thứ tự trong file (thứ tự dòng trở thành `thu_tu`);
    - chép lại quá trình công tác cho người có mã trùng. Id đội cũ trong lịch sử được đổi sang id đội mới **cùng tên**; nếu không còn đội cùng tên thì để trống id, vẫn giữ tên;
    - người có thay đổi được ghi thêm một dòng: đổi đội → *Điều chuyển*; chỉ đổi chức vụ → *Thay đổi chức vụ*; đang công tác → “Đã chuyển đi” → *Chuyển khỏi đơn vị*; ngược lại → *Tiếp nhận*. Ngày hiệu lực là hôm nay, ghi chú “Cập nhật từ file Excel”. Nếu cần đúng ngày theo quyết định, sửa lại dòng đó trên trang cán bộ;
-   - người mới (mã chưa có trong dữ liệu) đang công tác được ghi dòng *Bắt đầu theo dõi*.
+   - người mới (mã chưa có trong dữ liệu) đang công tác được ghi dòng *Bắt đầu theo dõi*;
+   - phân công trong file trùng cán bộ, chuyên đề và vai trò với phân công cũ thì **giữ ngày bắt đầu**; phân công mới lấy ngày nhập;
+   - chép lại lịch sử phân công cho người có mã trùng (liên kết lại chuyên đề theo mã; chuyên đề không còn thì để trống liên kết, vẫn giữ mã, tên). Phân công cũ không còn trong file (hoặc đổi vai trò) được ghi vào lịch sử với lý do “Cập nhật từ file Excel”.
 4. Ghi nhật ký kèm số lượng (đang công tác / đã chuyển đi, số thay đổi đã ghi, số người bị xóa), tăng `ver`.
 
 Nếu lỗi ở bước 3, giao dịch bị hủy và dữ liệu cũ còn nguyên (có kiểm thử cho trường hợp này).

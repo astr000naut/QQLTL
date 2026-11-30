@@ -23,7 +23,7 @@ app/
 │   │   ├── index.js          openStore(): mở DB, chạy nâng cấp, tx/one/cnt, q.*, log_, curVer/bump/checkVer, sao lưu
 │   │   └── migrations.js     Các bước nâng cấp lược đồ, đánh số theo PRAGMA user_version
 │   ├── auth.js               Phiên, auth(), khóa tạm khi nhập sai, ensureUsers()
-│   ├── qua-trinh.js          Quá trình công tác: at(), addQt(), ngay_() kiểm tra ngày hiệu lực
+│   ├── qua-trinh.js          Quá trình công tác: at(), addQt(), ngay_(); endPc() chuyển phân công vào lịch sử
 │   ├── nhap-excel/
 │   │   ├── doc-file.js       parseImport() và các hàm đọc giá trị (hàm thuần)
 │   │   └── ghi.js            importDiff(), writeImport(), diffWarnings()
@@ -119,7 +119,7 @@ Các tệp trong `public/js/` là script thường (không phải ES module), d�
 | `views.js` | Các trang `V['<hash>']` |
 | `so-do.js` | Trang sơ đồ tổ chức dạng cây: `V['so-do']`, `sdTree()`, `bindSoDo()` (lọc phòng, chế độ Gọn, tô sáng khi tìm) |
 | `router.js` | `route()`, `bindView()`, sự kiện toàn trang, danh sách `ACTIONS` |
-| `modals.js` | `openModal`, `confirmBox`, kiểm tra thay đổi chưa lưu; biểu mẫu `editCd/editCb/editDoi/editPb`, `moveCb` (điều chuyển / tiếp nhận lại), `leaveCb` (chuyển khỏi đơn vị), `editQt` (sửa dòng quá trình công tác) |
+| `modals.js` | `openModal`, `confirmBox`, kiểm tra thay đổi chưa lưu; biểu mẫu `editCd/editCb/editDoi/editPb`, `moveCb` (điều chuyển / tiếp nhận lại), `leaveCb` (chuyển khỏi đơn vị), `assignCb` (phân công chuyên đề cho một cán bộ, tự mở sau điều chuyển), `editQt` (sửa dòng quá trình công tác) |
 | `main.js` | `boot()` và khởi động |
 
 **Nút bấm không dùng `onclick` trong HTML** (CSP chặn mã nội tuyến). Thay vào đó viết `${act('editCb', c.id)}`, tức `data-act="editCb" data-args="[5]"`. Một bộ bắt sự kiện chung trong `router.js` gọi hàm cùng tên, nếu tên đó có trong `ACTIONS`. Muốn thêm nút mới: viết hàm bằng `function tên(){…}` (để nằm trên `globalThis`) và thêm tên vào `ACTIONS`. Kiểm thử `test/giao-dien.test.js` bắt lỗi khi quên một trong hai việc này. Các sự kiện khác (input, change…) gắn trong `bindView()` hoặc khi mở hộp thoại.

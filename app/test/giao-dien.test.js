@@ -41,6 +41,7 @@ test('vẽ trang, hộp thoại, xuất / nhập lại Excel', () => {
   const id = (n) => d.doi.find((x) => x.ten === n).id, who = (ma) => d.cb.find((c) => c.ma === ma);
   API.apiDieuChuyenCanBo(ctx, A, d.ver, who('CB0001').id, { doi: id('Đội 2'), cv: 'DP', ngay: '2025-05-01', soQd: '1/QĐ' }, 'giu'); d = API.apiTaiDuLieu(ctx, A);
   API.apiChuyenDiCanBo(ctx, A, d.ver, who('A02').id, { ngay: '2025-06-01', lyDo: 'Nghỉ hưu' }); d = API.apiTaiDuLieu(ctx, A);
+  const moi = API.apiLuuCanBo(ctx, A, d.ver, { ma: 'M01', ten: 'Võ Văn Mới', cv: 'CB', doi: id('Đội 3') }).id; d = API.apiTaiDuLieu(ctx, A);
 
   // DOM giả
   const els = new Map();
@@ -80,6 +81,10 @@ test('vẽ trang, hộp thoại, xuất / nhập lại Excel', () => {
   for (const c of d.cd) ev(`V['cd'](${c.id})`);
   const cc = ev(`V['co-cau']()`); assert.match(cc, /Cán bộ đã chuyển khỏi đơn vị \(2\)/); assert.match(cc, /Nghỉ hưu/);
   const gone = ev(`V['cb'](${who('A02').id})`); assert.match(gone, /Tiếp nhận trở lại/); assert.match(gone, /Chuyển đi ngày 01\/06\/2025/);
+  assert.match(gone, /Đã từng phụ trách 1 lượt chuyên đề.*CĐ-01.*Phối hợp.*01\/06\/2025.*Chuyển khỏi đơn vị: Nghỉ hưu/s, 'hồ sơ người đã chuyển đi phải còn chuyên đề từng phụ trách');
+  assert.match(ev(`V['cd'](${d.cd[0].id})`), /Cán bộ từng phụ trách \(1\)/);
+  const home = ev(`V['tong-quan']()`); assert.match(home, /1 cán bộ chưa được phân công chuyên đề/); assert.match(home, new RegExp('data-act="assignCb" data-args="\\[' + moi + '\\]"'));
+  assert.match(ev(`V['cb'](${moi})`), /Phân công ngay/);
   const act = ev(`V['cb'](${who('CB0001').id})`); assert.match(act, /Điều chuyển/); assert.match(act, /1\/QĐ/); assert.match(act, /Đội 1.*→.*Đội 2/s);
   assert.match(ev(`V['doi'](${id('Đội 2')})`), /Biến động cán bộ của đội \(1\)/);
   const sr = ev(`resultsHtml(search('nguyen van an'))`); assert.match(sr, /A01/); assert.match(sr, /Đã chuyển khỏi đơn vị/);
@@ -89,6 +94,9 @@ test('vẽ trang, hộp thoại, xuất / nhập lại Excel', () => {
   for (const f of [`editCb(0)`, `editCb(${who('A01').id})`, `editCb(${who('A02').id})`, `moveCb(${who('A01').id})`, `moveCb(${who('A02').id})`, `leaveCb(${who('A01').id})`, ...d.qt.map((q) => `editQt(${q.id})`)]) {
     ev(f); const b = document.querySelector('#modalRoot').innerHTML; assert.ok(b.includes('modal') && !/undefined/.test(b), f + ': ' + b.slice(0, 300));
   }
+  ev(`assignCb(${moi},{ngay:'2025-07-01',after:1})`); const am = document.querySelector('#modalRoot').innerHTML;
+  assert.match(am, /Chuyên đề của Đội 3.*CĐ-01/s); assert.match(am, /Hiện cả chuyên đề của đội khác \(1\)/); assert.match(am, />Để sau</); assert.match(am, /value="2025-07-01"/);
+  ev(`assignCb(${who('A01').id})`); assert.match(document.querySelector('#modalRoot').innerHTML, />Hủy</);
   ev(`leaveCb(${who('A01').id})`); assert.match(document.querySelector('#modalRoot').innerHTML, /không còn cán bộ chủ trì.*CĐ-01/s);
   ev(`editCb(0)`); assert.match(document.querySelector('#modalRoot').innerHTML, /value="CB0002"|value="CB0003"/);
   // xuất Excel rồi nhập lại: không lỗi, số lượng giữ nguyên, không ai bị coi là thay đổi

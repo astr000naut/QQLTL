@@ -10,7 +10,7 @@ const SEARCH_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none"
 
 V['tong-quan'] = ()=>{
   if(!PB.length) return noData();
-  const nl=noLead();
+  const nl=noLead(), idle=idleCb();
   return `
   <section class="hero">
     <h1>Tra cứu phân công chuyên đề</h1>
@@ -25,8 +25,12 @@ V['tong-quan'] = ()=>{
     <a class="panel stat" href="#co-cau"><b>${CB.length}</b><span>Cán bộ</span></a>
     <a class="panel stat" href="#chuyen-de"><b>${CD.length}</b><span>Chuyên đề</span></a>
   </div></section>
-  ${isAdmin()&&nl.length?`<section class="notice"><b>Cần lưu ý: ${nl.length} chuyên đề chưa có cán bộ chủ trì</b><ul>
-    ${nl.slice(0,8).map(c=>`<li><a href="#cd-${c.id}">${esc(c.ma)} · ${esc(c.ten)}</a></li>`).join('')}</ul>${nl.length>8?`<a href="#chuyen-de?chua-chu-tri">Xem tất cả</a>`:''}</section>`:''}
+  ${isAdmin()&&(nl.length||idle.length)?`<section class="notice attn"><b>Cần lưu ý</b><div class="attn-cols">
+    ${nl.length?`<div><b>${nl.length} chuyên đề chưa có cán bộ chủ trì</b><ul>
+      ${nl.slice(0,8).map(c=>`<li><a href="#cd-${c.id}">${esc(c.ma)} · ${esc(c.ten)}</a></li>`).join('')}</ul>${nl.length>8?`<a href="#chuyen-de?chua-chu-tri">Xem tất cả</a>`:''}</div>`:''}
+    ${idle.length?`<div><b>${idle.length} cán bộ chưa được phân công chuyên đề</b><ul>
+      ${idle.slice(0,8).map(c=>`<li>${cbLink(c.id)} <span class="muted sm">${esc(c.ma)} · ${esc(doi(c.doi).ten)}</span> <button type="button" class="lnk" ${act('assignCb',c.id)}>Phân công</button></li>`).join('')}</ul>
+      ${idle.length>8?`<a href="#so-do">Xem tất cả trên sơ đồ tổ chức</a>`:''}</div>`:''}</div></section>`:''}
   <section><div class="row between" style="margin-bottom:12px"><h2 style="margin:0">Danh sách phòng</h2><div class="actions"><a href="#so-do">Xem sơ đồ tổ chức</a><a href="#co-cau">Xem cơ cấu tổ chức</a>${isAdmin()?`<button type="button" class="btn" ${act('editPb',0)}>Thêm phòng</button>`:''}</div></div>
   <div class="grid g3">${PB.map(p=>`<a class="panel pbcard" href="#pb-${p.id}">
       <span class="t">${esc(p.ten)}</span>
@@ -54,8 +58,22 @@ V['cd'] = id=>{
     <tr><th>Cán bộ chủ trì</th><td>${ld.length?`<div class="plist">${ld.map(pLine).join('')}</div>`:NO_LEAD}</td></tr>
     <tr><th>Cán bộ phối hợp</th><td>${co.length?`<div class="plist">${co.map(pLine).join('')}</div>`:'<span class="muted">Không có</span>'}</td></tr>
     <tr><th>Ghi chú</th><td style="white-space:pre-wrap">${c.mota?esc(c.mota):'<span class="muted">Không có</span>'}</td></tr>
-  </tbody></table></div>`;
+  </tbody></table></div>
+  ${(()=>{const h=lsOfCd(c.id);return h.length?`<section><details class="xm"><summary>Cán bộ từng phụ trách (${h.length})</summary><div class="xbody" style="margin-top:10px">${lsTable(h,{who:1})}</div></details></section>`:''})()}`;
 };
+
+/* Lịch sử phân công: các lượt phụ trách chuyên đề đã kết thúc */
+const lsWhen = x=>`${x.tu?dmy(x.tu):'<span class="muted" title="Phân công có từ trước khi hệ thống ghi ngày bắt đầu">không rõ</span>'} – ${dmy(x.den)}`;
+function lsTable(list, o){
+  o=o||{};
+  return `<div class="tw"><table class="rt ls"><thead><tr>${o.who?'<th>Cán bộ</th>':'<th>Chuyên đề</th>'}<th>Vai trò</th><th style="width:210px">Thời gian phụ trách</th><th>Lý do kết thúc</th></tr></thead><tbody>
+    ${list.map(x=>`<tr>${o.who?`<td data-label="Cán bộ">${cbLink(x.cb)} <span class="mcb">${esc((cb(x.cb)||{}).ma)}</span></td>`
+      :`<td data-label="Chuyên đề">${x.cd&&cd(x.cd)?`<a href="#cd-${x.cd}">${esc(cd(x.cd).ma)} · ${esc(cd(x.cd).ten)}</a>`:`${esc(x.ma)} · ${esc(x.ten)} <span class="muted sm">(đã xóa)</span>`}</td>`}
+      <td data-label="Vai trò">${x.vt==='c'?TAG_LEAD:TAG_CO}</td><td class="d" data-label="Thời gian">${lsWhen(x)}</td>
+      <td data-label="Lý do kết thúc">${esc(x.lyDo)||'<span class="muted">—</span>'}</td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+const lsSection = id=>{const h=lsOfCb(id);return h.length?`<section><h2>Đã từng phụ trách ${h.length} lượt chuyên đề</h2>${lsTable(h)}</section>`:''};
 
 /* Quá trình công tác */
 const QT_LABEL = {khoi_tao:'Bắt đầu theo dõi', tiep_nhan:'Tiếp nhận', dieu_chuyen:'Điều chuyển', chuc_vu:'Thay đổi chức vụ', chuyen_di:'Chuyển khỏi đơn vị'};
@@ -93,15 +111,16 @@ V['cb'] = id=>{
   lastList=list.map(x=>x.id); lastName='chuyen-de-'+slug(c.ten);
   const mates=cbOfDoi(d.id).filter(x=>x.id!==c.id);
   return pagehead(`${crumbCoCau}${SEP}${pbLink(d.pb)}${SEP}${doiLink(d.id)}`, esc(c.ten), `Mã cán bộ: <b>${esc(c.ma)}</b> · ${CV[c.cv]} · ${esc(d.ten)} · ${esc(pb(d.pb).ten)}`,
-    actions({admin:[['Sửa thông tin cán bộ','editCb',c.id],['Điều chuyển, thay đổi chức vụ','moveCb',c.id],['Chuyển khỏi đơn vị','leaveCb',c.id]], excel:1}))+`
+    actions({admin:[['Sửa thông tin cán bộ','editCb',c.id],['Phân công chuyên đề','assignCb',c.id],['Điều chuyển, thay đổi chức vụ','moveCb',c.id],['Chuyển khỏi đơn vị','leaveCb',c.id]], excel:1}))+`
   <section><h2>Được phân công ${list.length} chuyên đề <span class="muted" style="font-weight:400;font-size:16px">(chủ trì ${nLead}, phối hợp ${list.length-nLead})</span></h2>
   ${list.length?`<div class="tw"><table class="rt"><thead><tr><th style="width:84px">Mã</th><th>Tên chuyên đề</th><th>Vai trò</th><th>Đội phụ trách</th><th>Cán bộ cùng phụ trách</th></tr></thead><tbody>
     ${list.map(x=>`<tr data-href="cd-${x.id}"><td class="ma" data-label="Mã">${esc(x.ma)}</td><td class="nolabel" data-label="Chuyên đề"><a href="#cd-${x.id}">${esc(x.ten)}</a></td>
-      <td data-label="Vai trò">${roleIn(x,c.id)==='c'?TAG_LEAD:TAG_CO}</td>
+      <td data-label="Vai trò">${roleIn(x,c.id)==='c'?TAG_LEAD:TAG_CO}${pcSince(x,c.id)?`<div class="muted sm">từ ${dmy(pcSince(x,c.id))}</div>`:''}</td>
       <td data-label="Đội phụ trách"><div><span class="lbl">Chủ trì:</span> ${doiLink(x.dois[0])}</div>${x.dois.length>1?`<div class="line"><span class="lbl">Phối hợp:</span> ${x.dois.slice(1).map(doiLink).join(', ')}</div>`:''}</td>
       <td data-label="Cùng phụ trách">${x.pc.filter(p=>p.cb!==c.id).map(p=>cbLink(p.cb)).join(', ')||'<span class="muted">Không có</span>'}</td></tr>`).join('')}
-  </tbody></table></div>`:`<p class="empty">Cán bộ chưa được phân công chuyên đề nào.</p>`}
+  </tbody></table></div>`:`<p class="empty">Cán bộ chưa được phân công chuyên đề nào.${isAdmin()?` <button type="button" class="lnk" ${act('assignCb',c.id)}>Phân công ngay</button>`:''}</p>`}
   </section>
+  ${lsSection(c.id)}
   <section><h2>Quá trình công tác</h2>${qtTable(qtOf(c.id))}</section>
   <section class="noprint"><h2>Cán bộ cùng đội</h2>${mates.length?memberTable(mates):'<p class="empty">Không có.</p>'}</section>`;
 };
@@ -111,6 +130,7 @@ function goneCbView(c){
   return pagehead(`${crumbCoCau}${SEP}<a href="#co-cau" ${act('openGone')}>Cán bộ đã chuyển khỏi đơn vị</a>`, `${esc(c.ten)} ${TAG_GONE}`,
     `Mã cán bộ: <b>${esc(c.ma)}</b>${q?` · Trước khi chuyển: ${esc(CV[q.tu.cv]||CV[c.cv])}${q.tu.ten?`, ${esc(q.tu.ten)}`:''} · Chuyển đi ngày ${dmy(q.ngay)}${q.lyDo?` (${esc(q.lyDo)})`:''}`:''}`,
     actions({admin:[['Sửa thông tin cán bộ','editCb',c.id],['Tiếp nhận trở lại','moveCb',c.id]]}))+`
+  ${lsSection(c.id)}
   <section><h2>Quá trình công tác</h2>${qtTable(qtOf(c.id))}</section>`;
 }
 function memberTable(list, ctx){

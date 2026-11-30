@@ -2,7 +2,7 @@
 // Trạng thái, gọi máy chủ, truy vấn dữ liệu đã tải
 /* ===== Trạng thái ===== */
 const CV = {DT:'Đội trưởng', DP:'Đội phó', CB:'Cán bộ'};
-let D = null, PB = [], DOI = [], CB = [], CBX = [], CD = [], QT = [], token = null, IMP = null;  // CB: cán bộ đang công tác; CBX: mọi cán bộ (kể cả đã chuyển đi)
+let D = null, PB = [], DOI = [], CB = [], CBX = [], CD = [], QT = [], LS = [], token = null, IMP = null;  // CB: cán bộ đang công tác; CBX: mọi cán bộ (kể cả đã chuyển đi); LS: lượt phân công đã kết thúc
 const $ = s=>document.querySelector(s);
 const $$ = s=>[...document.querySelectorAll(s)];
 const esc = s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -32,7 +32,7 @@ async function api(fn, ...args){
   return null;
 }
 const W = (fn, ...args) => api(fn, token, D.ver, ...args);   // thao tác ghi: kèm phiên bản dữ liệu
-function index(){ PB=D.pb; DOI=D.doi; CBX=D.cb; CB=CBX.filter(c=>!isGone(c)); CD=D.cd; QT=D.qt||[] }
+function index(){ PB=D.pb; DOI=D.doi; CBX=D.cb; CB=CBX.filter(c=>!isGone(c)); CD=D.cd; QT=D.qt||[]; LS=D.ls||[] }
 async function reload(){ const r = await api('apiTaiDuLieu', token); if (r) { D=r; index(); } return !!r }
 async function saved(msg, hash){ if (await reload()) { toast(msg); if (hash && location.hash!=='#'+hash) location.hash = hash; else route(); } }
 function toast(msg){ const t=document.createElement('div'); t.className='toast'; t.setAttribute('role','status'); t.textContent=msg; $('#toastRoot').append(t); setTimeout(()=>t.remove(), 3500) }
@@ -59,4 +59,7 @@ const isOut = (c,id)=>!c.dois.includes(cb(id).doi);
 const truongOf = id=>cbOfDoi(id).find(x=>x.cv==='DT');
 const memberCount = pid=>doiOfPb(pid).reduce((s,d)=>s+cbOfDoi(d.id).length,0);
 const noLead = ()=>CD.filter(c=>!c.pc.some(p=>p.vt==='c'));
+const idleCb = ()=>CB.filter(c=>!cdOfCb(c.id).length);   // cán bộ đang công tác chưa được phân công chuyên đề nào
+const lsOfCb = id=>LS.filter(x=>x.cb===id), lsOfCd = id=>LS.filter(x=>x.cd===id);
+const pcSince = (c,id)=>{const p=c.pc.find(p=>p.cb===id);return p&&p.tu||''};
 const totalPc = ()=>CD.reduce((s,c)=>s+c.pc.length,0);

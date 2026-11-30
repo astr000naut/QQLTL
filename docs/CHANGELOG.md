@@ -4,6 +4,16 @@ Ghi mới nhất lên đầu. Mỗi mục gồm ngày, commit và các thay đ�
 
 ## [Chưa phát hành]
 
+### 2.3.0: Lịch sử phân công chuyên đề, phân công ngay sau điều chuyển
+- **Lịch sử phân công:** khi cán bộ thôi phụ trách một chuyên đề (gỡ khi điều chuyển, chuyển khỏi đơn vị, bị bỏ hoặc đổi vai trò khi sửa chuyên đề, chuyên đề bị xóa, nhập lại Excel), lượt phân công được lưu lại với vai trò, thời gian phụ trách (từ ngày – đến ngày) và lý do kết thúc.
+  - Trang cán bộ (kể cả người đã chuyển khỏi đơn vị) có mục **“Đã từng phụ trách”**; trang chuyên đề có mục **“Cán bộ từng phụ trách”**.
+  - Mỗi phân công đang có lưu **ngày bắt đầu**, hiện dưới vai trò trên trang cán bộ. Phân công có từ trước bản 2.3 không rõ ngày bắt đầu.
+- **Phân công chuyên đề cho một cán bộ** (nút mới trên trang cán bộ): chọn nhiều chuyên đề, vai trò từng chuyên đề, ngày bắt đầu; chuyên đề của đội cán bộ đứng đầu, có thể mở thêm chuyên đề của đội khác.
+  - Sau khi **điều chuyển** sang đội khác hoặc **tiếp nhận trở lại**, hộp thoại này tự mở để phân công ngay (bấm “Để sau” nếu chưa phân công).
+- **Trang chủ** (quản trị): ô “Cần lưu ý” có thêm danh sách **cán bộ chưa được phân công chuyên đề**, kèm nút Phân công.
+- Nâng cấp dữ liệu tự động (bước 3): thêm cột `phan_cong.tu_ngay`, bảng `lich_su_phan_cong`; có sao lưu `truoc-nang-cap-*.db`. Không đổi dữ liệu hiện có.
+- API: thêm `apiPhanCongCanBo`; `apiTaiDuLieu` trả thêm `cd[].pc[].tu`, `ls`.
+
 ### 2.2.0: Bảng màu theo nhận diện Công an nhân dân, sơ đồ tổ chức dạng cây
 - **Bảng màu mới:** nền trắng ngà, thanh tiêu đề đỏ viền vàng, nút và liên kết xanh ô liu, vàng đánh dấu đội trưởng / đội phó / chủ trì. Cảnh báo đổi sang cam gạch (khác màu đỏ nhận diện) và luôn kèm chữ. Mọi cặp chữ/nền đạt tương phản WCAG AA. Không dùng công an hiệu.
 - Mọi mã màu chỉ khai báo trong `:root` của `app.css` (có kiểm thử); đổi bảng màu chỉ cần sửa một chỗ.

@@ -7,7 +7,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { createApp } = require('../src/app');
 const { LATEST } = require('../src/db/migrations');
 
-test('DB bản 2.0: cấp mã theo id, giữ id và phân công, ghi "bắt đầu theo dõi", có sao lưu; chạy lại không nâng cấp lần nữa', () => {
+test('DB bản 2.0: cấp mã theo id, giữ id và phân công (thêm cột ngày bắt đầu, bảng lịch sử phân công), ghi "bắt đầu theo dõi", có sao lưu; chạy lại không nâng cấp lần nữa', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-mig-')), f = path.join(dir, 'cu.db');
   const o = new DatabaseSync(f);
   o.exec(`PRAGMA foreign_keys = ON;
@@ -31,14 +31,15 @@ test('DB bản 2.0: cấp mã theo id, giữ id và phân công, ghi "bắt đ�
       cb: q('SELECT id, ma_cb, doi_id, ho_ten, trang_thai FROM can_bo ORDER BY id'), pc: q('SELECT * FROM phan_cong ORDER BY can_bo_id'),
       qt: q('SELECT can_bo_id, loai, ngay, den_doi, den_phong, den_chuc_vu FROM qua_trinh_cong_tac ORDER BY id'), fk: q('PRAGMA foreign_key_check'),
       seq: x.db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'can_bo'").get(), uv: x.db.prepare('PRAGMA user_version').get().user_version,
-      bk: fs.readdirSync(path.join(dir, 'backup'))
+      bk: fs.readdirSync(path.join(dir, 'backup')), ls: q('SELECT COUNT(*) AS n FROM lich_su_phan_cong')[0].n
     };
     x.close();
     return r;
   };
   const m = run();
   assert.deepEqual(m.cb.map((c) => [c.id, c.ma_cb, c.doi_id, c.ho_ten, c.trang_thai]), [[2, 'CB0002', 1, 'Bình', 'dang_cong_tac'], [3, 'CB0003', 1, 'Cường', 'dang_cong_tac']]);
-  assert.equal(m.pc.length, 2); assert.deepEqual(m.fk, []); assert.equal(m.seq.seq, 3); assert.equal(m.uv, LATEST);
+  assert.equal(m.pc.length, 2); assert.ok(m.pc.every((p) => p.tu_ngay === null), 'phân công cũ: ngày bắt đầu để trống'); assert.equal(m.ls, 0);
+  assert.deepEqual(m.fk, []); assert.equal(m.seq.seq, 3); assert.equal(m.uv, LATEST);
   assert.deepEqual(m.qt.map((q) => [q.can_bo_id, q.loai, q.ngay, q.den_doi, q.den_phong, q.den_chuc_vu]), [[2, 'khoi_tao', null, 'Đội 1', 'Phòng A', 'CB'], [3, 'khoi_tao', null, 'Đội 1', 'Phòng A', 'CB']]);
   assert.equal(m.bk.filter((x) => /^truoc-nang-cap-/.test(x)).length, 1);
   const m2 = run(); // chạy lại: không nâng cấp lần nữa

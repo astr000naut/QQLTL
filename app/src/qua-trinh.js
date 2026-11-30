@@ -1,11 +1,12 @@
 'use strict';
-// Quá trình công tác của cán bộ: vị trí tại thời điểm ghi, ghi một dòng lịch sử, kiểm tra ngày hiệu lực.
+// Quá trình công tác của cán bộ (vị trí tại thời điểm ghi, ngày hiệu lực) và lịch sử phân công chuyên đề.
 const { fail, text_, longText_, today_, now_, dmy } = require('./util');
 
 /** Không thuộc đội nào (trước khi tiếp nhận / sau khi chuyển đi). */
 const NOWHERE = Object.freeze({ id: null, doi: '', phong: '', cv: '' });
 const QT_COLS = 'can_bo_id, ngay, loai, tu_doi_id, tu_doi, tu_phong, tu_chuc_vu, den_doi_id, den_doi, den_phong, den_chuc_vu, so_quyet_dinh, ly_do, ghi_chu, nguoi_ghi, ghi_luc';
 const QT_INSERT = 'INSERT INTO qua_trinh_cong_tac (' + QT_COLS + ') VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)';
+const LS_INSERT = 'INSERT INTO lich_su_phan_cong (can_bo_id, chuyen_de_id, cd_ma, cd_ten, vai_tro, tu_ngay, den_ngay, ly_do, nguoi_ghi, ghi_luc) VALUES (?,?,?,?,?,?,?,?,?,?)';
 /** Số quyết định, lý do, ghi chú từ dữ liệu người dùng gửi lên. */
 const qtMeta = (input) => ({ soQd: text_(input.soQd, 100), lyDo: text_(input.lyDo, 200), ghiChu: longText_(input.ghiChu, 1000) });
 
@@ -41,9 +42,23 @@ function createQuaTrinh({ db, one }) {
     }
     return s;
   }
+  /**
+   * Kết thúc các phân công thỏa `where` (điều kiện trên bảng phan_cong, bí danh `p`): chép sang lich_su_phan_cong rồi xóa.
+   * @returns {number} số lượt phân công đã kết thúc
+   */
+  function endPc(where, args, ngay, lyDo, user) {
+    const rows = db.prepare(`SELECT p.chuyen_de_id AS c, p.can_bo_id AS b, p.vai_tro AS v, p.tu_ngay AS t, d.ma, d.ten
+      FROM phan_cong p JOIN chuyen_de d ON d.id = p.chuyen_de_id WHERE ${where}`).all(...args);
+    const ins = db.prepare(LS_INSERT), del = db.prepare('DELETE FROM phan_cong WHERE chuyen_de_id=? AND can_bo_id=?'), luc = now_();
+    for (const r of rows) {
+      ins.run(r.b, r.c, r.ma, r.ten, r.v, r.t && r.t > ngay ? null : r.t, ngay, lyDo || '', user || '', luc);
+      del.run(r.c, r.b);
+    }
+    return rows.length;
+  }
   const allMaCb = () => db.prepare('SELECT ma_cb AS m FROM can_bo').all().map((r) => r.m);
 
-  return { at, addQt, ngay_, allMaCb };
+  return { at, addQt, ngay_, endPc, allMaCb };
 }
 
-module.exports = { createQuaTrinh, NOWHERE, QT_COLS, QT_INSERT, qtMeta };
+module.exports = { createQuaTrinh, NOWHERE, QT_COLS, QT_INSERT, LS_INSERT, qtMeta };

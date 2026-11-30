@@ -95,7 +95,7 @@ test('kịch bản API đầy đủ', async () => {
   // Ghi lỗi giữa chừng thì dữ liệu cũ còn nguyên (transaction)
   const T = clone(SAMPLE); T.chuyenDe.push(['CĐ-04', 'X', '', 'Đội 1', '']);
   const realRun = db.prepare; let calls = 0;
-  db.prepare = function (sql) { const st = realRun.call(db, sql); if (/INSERT INTO phan_cong \(chuyen_de_id, can_bo_id, vai_tro\) VALUES \(\?,\?,\?\)$/.test(sql) && ++calls >= 1) return { run() { throw new Error('mô phỏng lỗi đĩa'); } }; return st; };
+  db.prepare = function (sql) { const st = realRun.call(db, sql); if (/INSERT INTO phan_cong \(chuyen_de_id, can_bo_id, vai_tro, tu_ngay\) VALUES \(\?,\?,\?,\?\)$/.test(sql) && ++calls >= 1) return { run() { throw new Error('mô phỏng lỗi đĩa'); } }; return st; };
   const rr = await call('apiGhiNhap', A, T); db.prepare = realRun;
   assert.equal(rr.ok, false);
   d = await ok('apiTaiDuLieu', A); assert.equal(d.cd.length, 3); assert.equal(d.cb.length, 5);
@@ -172,17 +172,50 @@ test('kịch bản API đầy đủ', async () => {
   d = await ok('apiTaiDuLieu', A); assert.equal(d.cb.find((c) => c.id === binh.id).cv, 'DP');
   await ok('apiDieuChuyenCanBo', A, d.ver, binh.id, { doi: id('Đội 3'), cv: 'DP', ngay: '2025-07-01' }, 'go');
   d = await ok('apiTaiDuLieu', A); assert.equal(nPc(binh.id), 0);
+  const lsOf = (cbId) => d.ls.filter((x) => x.cb === cbId);
+  assert.deepEqual(lsOf(binh.id).map((x) => [x.den, x.lyDo, x.tu]), [['2025-07-01', 'Điều chuyển sang Đội 3', '']], 'gỡ phân công khi điều chuyển phải vào lịch sử (ngày bắt đầu sau ngày kết thúc thì để trống)');
   assert.deepEqual(qtOf(binh.id).map((q) => q.loai), ['khoi_tao', 'dieu_chuyen', 'chuc_vu', 'dieu_chuyen']);
   assert.deepEqual([qtOf(binh.id)[2].tu.cv, qtOf(binh.id)[2].den.cv], ['CB', 'DP']);
   step('điều chuyển, thay đổi chức vụ: ghi quá trình công tác, kiểm tra ngày hiệu lực, giữ / gỡ phân công');
 
+  // Phân công chuyên đề cho một cán bộ (sau điều chuyển); sửa chuyên đề: giữ ngày bắt đầu, đổi vai trò / bỏ người thì vào lịch sử
+  const cdX = d.cd.find((c) => c.dois.includes(id('Đội 3')));
+  await bad('apiPhanCongCanBo', /ít nhất một/, A, d.ver, binh.id, [], '2025-07-02');
+  await bad('apiPhanCongCanBo', /Vai trò/, A, d.ver, binh.id, [{ cd: cdX.id, vt: 'x' }], '2025-07-02');
+  await bad('apiPhanCongCanBo', /sau ngày hôm nay/, A, d.ver, binh.id, [{ cd: cdX.id, vt: 'p' }], '2999-01-01');
+  await ok('apiPhanCongCanBo', A, d.ver, binh.id, [{ cd: cdX.id, vt: 'p' }], '2025-07-02');
+  d = await ok('apiTaiDuLieu', A);
+  const pcB = () => d.cd.find((c) => c.id === cdX.id).pc.find((p) => p.cb === binh.id);
+  assert.deepEqual([pcB().vt, pcB().tu], ['p', '2025-07-02']);
+  await bad('apiPhanCongCanBo', /đã được phân công/, A, d.ver, binh.id, [{ cd: cdX.id, vt: 'c' }]);
+  const cdIn = (c, pc) => ({ id: c.id, ma: c.ma, ten: c.ten, lv: c.lv, mota: c.mota, dois: c.dois, pc });
+  let x = d.cd.find((c) => c.id === cdX.id);
+  await ok('apiLuuChuyenDe', A, d.ver, Object.assign(cdIn(x, x.pc), { ten: x.ten + ' (sửa)' }));
+  d = await ok('apiTaiDuLieu', A); assert.equal(pcB().tu, '2025-07-02', 'sửa chuyên đề không làm mất ngày bắt đầu');
+  x = d.cd.find((c) => c.id === cdX.id);
+  await ok('apiLuuChuyenDe', A, d.ver, cdIn(x, x.pc.map((p) => (p.cb === binh.id ? { cb: p.cb, vt: 'c' } : p))));
+  d = await ok('apiTaiDuLieu', A);
+  assert.equal(pcB().vt, 'c'); assert.notEqual(pcB().tu, '2025-07-02');
+  assert.deepEqual(lsOf(binh.id).map((x) => [x.cd, x.vt, x.tu, x.lyDo, x.ten]).at(0), [cdX.id, 'p', '2025-07-02', 'Đổi vai trò', x.ten]);
+  const other = x.pc.find((p) => p.cb !== binh.id && !['Phạm Dũng', 'Lê Văn Cường'].includes(d.cb.find((c) => c.id === p.cb).ten));
+  if (other) {
+    await ok('apiLuuChuyenDe', A, d.ver, cdIn(x, x.pc.filter((p) => p.cb !== other.cb).map((p) => (p.cb === binh.id ? { cb: p.cb, vt: 'c' } : p))));
+    d = await ok('apiTaiDuLieu', A); assert.equal(lsOf(other.cb)[0].lyDo, 'Gỡ khỏi chuyên đề');
+  }
+  step('phân công chuyên đề cho một cán bộ; sửa chuyên đề giữ ngày bắt đầu, đổi vai trò / bỏ người thì ghi vào lịch sử phân công');
+
   // Xóa cán bộ → phân công đi theo; xóa chuyên đề
   const dung = cbOf('Phạm Dũng', 'Đội 3'); assert.equal(nPc(dung.id), 1);
+  const n02 = d.cd.find((c) => c.ma === 'CĐ-02').pc.length;
   await ok('apiXoaCanBo', A, d.ver, dung.id);
   d = await ok('apiTaiDuLieu', A); assert.equal(nPc(dung.id), 0);
-  assert.equal(d.cd.find((c) => c.ma === 'CĐ-02').pc.length, 1);
+  assert.equal(d.cd.find((c) => c.ma === 'CĐ-02').pc.length, n02 - 1);
+  const n10 = d.cd.find((c) => c.ma === 'CĐ-10').pc.length;
   await ok('apiXoaChuyenDe', A, d.ver, d.cd.find((c) => c.ma === 'CĐ-10').id);
   d = await ok('apiTaiDuLieu', A); assert.equal(d.cd.length, 3);
+  const l10 = d.ls.filter((x) => x.ma === 'CĐ-10');
+  assert.ok(l10.every((x) => x.cd === null), 'lịch sử của chuyên đề đã xóa vẫn giữ, mất liên kết');
+  assert.equal(l10.filter((x) => x.lyDo === 'Chuyên đề bị xóa').length, n10);
   assert.equal(qtOf(dung.id).length, 0);
   step('xóa cán bộ (phân công và quá trình công tác xóa theo), xóa chuyên đề');
 
@@ -195,6 +228,8 @@ test('kịch bản API đầy đủ', async () => {
   assert.deepEqual([cg.tt, cg.doi, nPc(cg.id)], ['da_chuyen_di', null, 0]);
   assert.deepEqual([hc.loai, hc.ngay, hc.tu.ten, hc.tu.cv, hc.den.ten, hc.lyDo, hc.qd], ['chuyen_di', '2025-08-01', 'Đội 2', 'DP', '', 'Nghỉ hưu', '99/QĐ']);
   await bad('apiChuyenDiCanBo', /đã chuyển khỏi/, A, d.ver, cg.id, { lyDo: 'X' });
+  assert.deepEqual(lsOf(cg.id).filter((x) => x.den === '2025-08-01').map((x) => x.lyDo), ['Chuyển khỏi đơn vị: Nghỉ hưu']);
+  await bad('apiPhanCongCanBo', /đã chuyển khỏi đơn vị/, A, d.ver, cg.id, [{ cd: cdX.id, vt: 'p' }]);
   await bad('apiLuuChuyenDe', /đã chuyển khỏi đơn vị/, A, d.ver, { ma: 'CĐ-12', ten: 'X', dois: [id('Đội 1')], pc: [{ cb: cg.id, vt: 'c' }] });
   assert.ok(!d.cb.filter((c) => c.doi === id('Đội 2')).some((c) => c.id === cg.id));
   await ok('apiDieuChuyenCanBo', A, d.ver, cg.id, { doi: id('Đội 1'), cv: 'CB', ngay: '2025-09-01' });
@@ -237,7 +272,8 @@ test('kịch bản API đầy đủ', async () => {
   assert.deepEqual(chk.errors, []); assert.equal(chk.stats.canBoDi, 2);
   assert.ok(chk.warnings.some((w) => /^2 cán bộ thay đổi/.test(w.msg)), JSON.stringify(chk.warnings));
   assert.ok(chk.warnings.some((w) => /^1 cán bộ hiện có không có trong file.*PD-02/.test(w.msg)));
-  const hbBefore = qtOf(binh.id).length;
+  const hbBefore = qtOf(binh.id).length, lsBefore = d.ls.filter((x) => x.cb === binh.id).map((x) => [x.ma, x.lyDo, x.tu, x.den]);
+  const lsAll = d.ls.filter((x) => x.cb !== d.cb.find((c) => c.ma === 'PD-02').id).length, tuB = pcB().tu;
   await ok('apiGhiNhap', A, X);
   d = await ok('apiTaiDuLieu', A);
   const nb = d.cb.find((c) => c.ma === binh.ma), hn = qtOf(nb.id);
@@ -245,6 +281,9 @@ test('kịch bản API đầy đủ', async () => {
   assert.deepEqual([hn.at(-1).loai, hn.at(-1).tu.ten, hn.at(-1).den.ten, hn.at(-1).gc], ['dieu_chuyen', 'Đội 3', 'Đội 1', 'Cập nhật từ file Excel']);
   assert.equal(hn[1].den.doi, id('Đội 2'), 'id đội trong lịch sử cũ được đổi sang id đội mới cùng tên');
   assert.equal(hn[1].qd, '45/QĐ-PA');
+  assert.deepEqual(d.ls.filter((x) => x.cb === nb.id).map((x) => [x.ma, x.lyDo, x.tu, x.den]), lsBefore, 'nhập lại giữ lịch sử phân công theo mã');
+  assert.equal(d.cd.find((c) => c.ma === cdX.ma).pc.find((p) => p.cb === nb.id).tu, tuB, 'nhập lại giữ ngày bắt đầu phân công');
+  assert.equal(d.ls.length, lsAll, 'không phát sinh lượt kết thúc khi phân công trong file không đổi');
   const na = d.cb.find((c) => c.ma === an3.ma);
   assert.deepEqual([na.tt, qtOf(na.id).at(-1).loai, qtOf(na.id).at(-1).tu.ten], ['da_chuyen_di', 'chuyen_di', 'Đội 3']);
   assert.ok(!d.cb.some((c) => c.ma === 'PD-02'));

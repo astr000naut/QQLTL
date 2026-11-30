@@ -1,8 +1,9 @@
 'use strict';
-// So sánh dữ liệu nhập với CSDL hiện tại và ghi thay thế toàn bộ, giữ quá trình công tác theo mã cán bộ.
+// So sánh dữ liệu nhập với CSDL hiện tại và ghi thay thế toàn bộ; giữ quá trình công tác, lịch sử phân công
+// theo mã cán bộ, mã chuyên đề.
 const { DANG, DI } = require('../config');
-const { norm, today_, vietTat } = require('../util');
-const { NOWHERE, QT_INSERT } = require('../qua-trinh');
+const { norm, today_, now_, vietTat } = require('../util');
+const { NOWHERE, QT_INSERT, LS_INSERT } = require('../qua-trinh');
 
 function createNhapExcel({ db, at, addQt }) {
   /** Cán bộ trong file so với CSDL theo mã cán bộ: ai thay đổi đội/chức vụ/trạng thái, ai không còn trong file. */
@@ -37,7 +38,13 @@ function createNhapExcel({ db, at, addQt }) {
       if (!oldQt.has(h.can_bo_id)) oldQt.set(h.can_bo_id, []);
       oldQt.get(h.can_bo_id).push(h);
     }
-    for (const t of ['phan_cong', 'qua_trinh_cong_tac', 'chuyen_de_doi', 'chuyen_de', 'can_bo', 'doi', 'phong_ban']) db.exec('DELETE FROM ' + t);
+    // phân công, lịch sử phân công hiện có, khóa theo mã cán bộ / mã chuyên đề
+    const key = (cbMa, cdMa) => norm(cbMa) + '|' + norm(cdMa);
+    const oldPc = new Map(db.prepare(`SELECT c.ma_cb AS b, d.ma AS m, d.ten, p.vai_tro AS v, p.tu_ngay AS t
+      FROM phan_cong p JOIN can_bo c ON c.id = p.can_bo_id JOIN chuyen_de d ON d.id = p.chuyen_de_id`).all().map((r) => [key(r.b, r.m), r]));
+    const oldLs = db.prepare(`SELECT l.*, c.ma_cb AS b, d.ma AS m FROM lich_su_phan_cong l JOIN can_bo c ON c.id = l.can_bo_id
+      LEFT JOIN chuyen_de d ON d.id = l.chuyen_de_id ORDER BY l.id`).all();
+    for (const t of ['lich_su_phan_cong', 'phan_cong', 'qua_trinh_cong_tac', 'chuyen_de_doi', 'chuyen_de', 'can_bo', 'doi', 'phong_ban']) db.exec('DELETE FROM ' + t);
 
     // cơ cấu và cán bộ, theo thứ tự trong file
     const ids = new Map(), newDoi = new Map();
@@ -82,14 +89,33 @@ function createNhapExcel({ db, at, addQt }) {
       nMoved++;
     }
 
-    // chuyên đề, phân công
+    // chuyên đề, phân công (giữ ngày bắt đầu nếu cùng cán bộ, cùng chuyên đề, cùng vai trò)
     const insCd = db.prepare('INSERT INTO chuyen_de (ma, ten, linh_vuc, ghi_chu) VALUES (?,?,?,?)');
     const insCdd = db.prepare('INSERT INTO chuyen_de_doi (chuyen_de_id, doi_id, chu_quan, thu_tu) VALUES (?,?,?,?)');
-    const insPc = db.prepare('INSERT INTO phan_cong (chuyen_de_id, can_bo_id, vai_tro) VALUES (?,?,?)');
+    const insPc = db.prepare('INSERT INTO phan_cong (chuyen_de_id, can_bo_id, vai_tro, tu_ngay) VALUES (?,?,?,?)');
+    const today = today_(), newCd = new Map(), newCb = new Map(model.cbs.map((c) => [norm(c.ma), ids.get(c)])), kept = new Set();
     for (const c of model.cds) {
       const cid = Number(insCd.run(c.ma, c.ten, c.lv || '', c.gc || '').lastInsertRowid);
+      newCd.set(norm(c.ma), cid);
       c.dois.forEach((o, i) => insCdd.run(cid, ids.get(o), i === 0 ? 1 : 0, i));
-      for (const [cbx, vt] of c.pc) insPc.run(cid, ids.get(cbx), vt);
+      for (const [cbx, vt] of c.pc) {
+        const k = key(cbx.ma, c.ma), o = oldPc.get(k);
+        if (o && o.v === vt) kept.add(k);
+        insPc.run(cid, ids.get(cbx), vt, o && o.v === vt ? o.t : today);
+      }
+    }
+
+    // lịch sử phân công: chép lại (cán bộ không còn trong file thì bỏ cùng hồ sơ); lượt cũ không còn trong file thì kết thúc hôm nay
+    const insLs = db.prepare(LS_INSERT);
+    for (const h of oldLs) {
+      const b = newCb.get(norm(h.b));
+      if (b) insLs.run(b, h.m ? newCd.get(norm(h.m)) || null : null, h.cd_ma, h.cd_ten, h.vai_tro, h.tu_ngay, h.den_ngay, h.ly_do, h.nguoi_ghi, h.ghi_luc);
+    }
+    const luc = now_();
+    for (const [k, o] of oldPc) {
+      const b = newCb.get(norm(o.b));
+      if (kept.has(k) || !b) continue;
+      insLs.run(b, newCd.get(norm(o.m)) || null, o.m, o.ten, o.v, o.t && o.t > today ? null : o.t, today, 'Cập nhật từ file Excel', username || '', luc);
     }
     return { nMoved, nMissing: diff.missing.length };
   }

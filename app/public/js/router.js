@@ -90,7 +90,7 @@ function closeMenus(except){ $$('details.menu[open]').forEach(d=>{ if(d!==except
 bindSearch($('#hsearch'),$('#hdrop'));
 /* Các thao tác được phép gọi qua data-act (xem act() trong ui.js) */
 const ACTIONS = ['logout','downloadBackup','exportTemplate','exportAll','exportList','print','openGone',
-  'editPb','editDoi','editCb','editCd','moveCb','leaveCb','editQt'];
+  'editPb','editDoi','editCb','editCd','moveCb','leaveCb','assignCb','editQt'];
 document.addEventListener('click',e=>{
   const a=e.target.closest('[data-act]');
   if(a && ACTIONS.includes(a.dataset.act)) globalThis[a.dataset.act](...JSON.parse(a.dataset.args||'[]'));

@@ -105,6 +105,30 @@ CREATE INDEX IF NOT EXISTS idx_qt_cb ON qua_trinh_cong_tac(can_bo_id);`);
       }
       return n ? 'cấp mã cho ' + n + ' cán bộ' : '';
     }
+  },
+  {
+    v: 3,
+    ten: 'Bản 2.3: ngày bắt đầu phân công, lịch sử phân công chuyên đề',
+    // phan_cong.tu_ngay: ngày bắt đầu phụ trách (NULL với phân công có từ trước bản 2.3).
+    // lich_su_phan_cong: các lượt phân công đã kết thúc; giữ mã, tên chuyên đề để vẫn đọc được khi chuyên đề bị xóa.
+    up(db) {
+      const cols = db.prepare('PRAGMA table_info(phan_cong)').all().map((c) => c.name);
+      if (!cols.includes('tu_ngay')) db.exec('ALTER TABLE phan_cong ADD COLUMN tu_ngay TEXT');
+      db.exec(`
+CREATE TABLE IF NOT EXISTS lich_su_phan_cong (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  can_bo_id INTEGER NOT NULL REFERENCES can_bo(id) ON DELETE CASCADE,
+  chuyen_de_id INTEGER REFERENCES chuyen_de(id) ON DELETE SET NULL,
+  cd_ma TEXT NOT NULL, cd_ten TEXT NOT NULL,
+  vai_tro TEXT NOT NULL CHECK (vai_tro IN ('chu_tri','phoi_hop')),
+  tu_ngay TEXT,            -- NULL: không rõ (phân công có từ trước bản 2.3)
+  den_ngay TEXT NOT NULL,  -- ngày kết thúc phụ trách
+  ly_do TEXT NOT NULL DEFAULT '', nguoi_ghi TEXT NOT NULL DEFAULT '', ghi_luc TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_lspc_cb ON lich_su_phan_cong(can_bo_id);
+CREATE INDEX IF NOT EXISTS idx_lspc_cd ON lich_su_phan_cong(chuyen_de_id);`);
+      return '';
+    }
   }
 ];
 
