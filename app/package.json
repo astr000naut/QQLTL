@@ -1,6 +1,6 @@
 {
   "name": "phan-cong-chuyen-de",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "description": "Phân công chuyên đề – Node.js + SQLite, không phụ thuộc thư viện ngoài",
   "main": "server.js",

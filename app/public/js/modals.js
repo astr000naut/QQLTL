@@ -3,11 +3,11 @@
 /* ===== Hộp thoại ===== */
 let MOD=null;
 function openModal(o){
-  // o: {title, body, onSave, saveLabel, delLabel, onDelete, snap}
+  // o: {title, body, onSave, saveLabel, cancelLabel, delLabel, onDelete, snap}
   $('#modalRoot').innerHTML=`<div class="scrim" id="scrim"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mt">
     <header><h2 id="mt">${o.title}</h2><button type="button" class="x" aria-label="Đóng" id="mclose">×</button></header>
     <div class="body" id="mbody">${o.body}<p class="help" style="margin:0"><span class="req">*</span> Thông tin bắt buộc</p></div>
-    <footer>${o.onDelete?`<button type="button" class="btn danger sp" id="mdel">${o.delLabel||'Xóa'}</button>`:''}<button type="button" class="btn" id="mcancel">Hủy</button><button type="button" class="btn pri" id="msave">${o.saveLabel||'Lưu'}</button></footer></div></div>`;
+    <footer>${o.onDelete?`<button type="button" class="btn danger sp" id="mdel">${o.delLabel||'Xóa'}</button>`:''}<button type="button" class="btn" id="mcancel">${o.cancelLabel||'Hủy'}</button><button type="button" class="btn pri" id="msave">${o.saveLabel||'Lưu'}</button></footer></div></div>`;
   MOD={snap:o.snap||(()=>''),init:''};
   $('#mclose').onclick=$('#mcancel').onclick=tryCloseModal;
   $('#scrim').addEventListener('mousedown',e=>{if(e.target.id==='scrim')tryCloseModal()});
@@ -159,10 +159,40 @@ function moveCb(id){
       if(!back&&d===c.doi&&cv===c.cv) return 'Vui lòng chọn đội hoặc chức vụ khác với hiện tại.';
       const mv=document.querySelector('input[name=mv]:checked');
       const r=await W('apiDieuChuyenCanBo',id,{doi:d,cv,ngay,soQd:$('#m_qd').value,ghiChu:$('#m_gc').value},mv&&d!==c.doi?mv.value:'giu');
-      if(!r) return false; closeModal(); await saved(back?`Đã tiếp nhận trở lại cán bộ ${c.ten}.`:`Đã ghi nhận ${d!==c.doi?'điều chuyển':'thay đổi chức vụ'} cho cán bộ ${c.ten}.`); return true;
+      if(!r) return false; closeModal(); await saved(back?`Đã tiếp nhận trở lại cán bộ ${c.ten}.`:`Đã ghi nhận ${d!==c.doi?'điều chuyển':'thay đổi chức vụ'} cho cán bộ ${c.ten}.`);
+      if((back||d!==c.doi)&&CD.length) assignCb(id,{ngay,after:1});   // gợi ý phân công chuyên đề ở đội mới
+      return true;
     }});
   if(n){ const upd=()=>{ $('#m_move').hidden=+$('#m_doi').value===c.doi; if($('#m_lead')) $('#m_lead').hidden=document.querySelector('input[name=mv]:checked').value!=='go' };
     $('#m_doi').onchange=upd; $$('input[name=mv]').forEach(x=>x.onchange=upd); upd(); }
+  armSnapshot();
+}
+// Phân công chuyên đề cho một cán bộ: ưu tiên chuyên đề của đội cán bộ đang thuộc; o.after: mở ngay sau khi điều chuyển
+function assignCb(id, o){
+  o=o||{}; const c=cb(id); if(!c||isGone(c)) return;
+  const free=CD.filter(t=>!t.pc.some(p=>p.cb===id)), mine=free.filter(t=>t.dois.includes(c.doi)), other=free.filter(t=>!t.dois.includes(c.doi));
+  const has=cdOfCb(id), dn=esc(doi(c.doi).ten);
+  const row=t=>`<div class="pcrow" data-s="${esc(norm(t.ma+' '+t.ten))}"><label class="check"><input type="checkbox" data-cd="${t.id}"><span><b class="ma">${esc(t.ma)}</b> ${esc(t.ten)}
+      <span class="muted sm">· chủ trì: ${esc(doi(t.dois[0]).ten)}</span>${leadsOf(t).length?'':' '+NO_LEAD}</span></label>
+    <select data-vt="${t.id}" aria-label="Vai trò ở ${esc(t.ma)}"><option value="p">Phối hợp</option><option value="c" ${leadsOf(t).length?'':'selected'}>Chủ trì</option></select></div>`;
+  openModal({title:`Phân công chuyên đề: ${esc(c.ten)}`, saveLabel:'Phân công', cancelLabel:o.after?'Để sau':'Hủy', body:`
+    <div class="notice info">${o.after?`Đã ghi nhận ${esc(c.ten)} công tác tại <b>${dn}</b>. `:`${CV[c.cv]}, <b>${dn}</b>. `}
+      ${has.length?`Đang phụ trách ${has.length} chuyên đề: ${has.map(t=>esc(t.ma)).join(', ')}.`:'Hiện chưa được phân công chuyên đề nào.'}</div>
+    <div class="field"><span class="flabel">Chuyên đề của ${dn}</span>${mine.length?`<div class="pclist">${mine.map(row).join('')}</div>`
+      :`<p class="empty sm" style="margin:0">${cdOfDoi(c.doi).length?'Cán bộ đã được phân công mọi chuyên đề của đội.':'Đội chưa phụ trách chuyên đề nào.'}</p>`}</div>
+    ${other.length?`<div class="field"><label class="check"><input type="checkbox" id="a_all" data-nosnap="1"> Hiện cả chuyên đề của đội khác (${other.length})</label>
+      <div id="a_other" hidden><input id="a_q" type="search" placeholder="Lọc theo mã hoặc tên chuyên đề…" aria-label="Lọc chuyên đề"><div class="pclist">${other.map(row).join('')}</div></div></div>`:''}
+    ${dateField('a_ngay','Ngày bắt đầu phụ trách <span class="req">*</span>',o.ngay,'Không được sau ngày hôm nay.')}`,
+    onSave:async()=>{
+      const list=$$('#mbody [data-cd]').filter(x=>x.checked).map(x=>({cd:+x.dataset.cd,vt:$(`#mbody [data-vt="${x.dataset.cd}"]`).value}));
+      if(!list.length) return 'Vui lòng chọn ít nhất một chuyên đề.'; if(!$('#a_ngay').value) return 'Vui lòng chọn ngày bắt đầu phụ trách.';
+      const r=await W('apiPhanCongCanBo',id,list,$('#a_ngay').value);
+      if(!r) return false; closeModal(); await saved(`Đã phân công ${list.length} chuyên đề cho cán bộ ${c.ten}.`); return true;
+    }});
+  if($('#a_all')){
+    $('#a_all').onchange=()=>{ $('#a_other').hidden=!$('#a_all').checked };
+    $('#a_q').oninput=()=>{ const q=norm($('#a_q').value).trim(); $$('#a_other .pcrow').forEach(r=>r.hidden=!!q&&!r.dataset.s.includes(q)) };
+  }
   armSnapshot();
 }
 // Cán bộ chuyển khỏi đơn vị: giữ hồ sơ, quá trình công tác; gỡ mọi phân công

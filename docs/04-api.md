@@ -53,6 +53,7 @@ curl -s -X POST http://127.0.0.1:3010/api/apiLogin -d '["khach","<mật khẩu>"
 }
 ```
 - `cb` gồm cả cán bộ đã chuyển khỏi đơn vị (`tt = "da_chuyen_di"`, `doi = null`); giao diện tách riêng hai nhóm.
+- `ls`: lịch sử phân công (các lượt phụ trách đã kết thúc), mới nhất trước: `{id, cb, cd, ma, ten, vt, tu, den, lyDo}`. `cd` là null nếu chuyên đề đã bị xóa; `ma`, `ten` là mã, tên chuyên đề lúc kết thúc; `tu = ""` nếu không rõ ngày bắt đầu. `cd[].pc[].tu` là ngày bắt đầu của phân công đang có.
 - `qt`: quá trình công tác của mọi cán bộ, sắp theo cán bộ rồi theo ngày (dòng `khoi_tao` có `ngay = ""` đứng đầu). `tu.ten`, `tu.pb` là tên đội, phòng **tại thời điểm ghi**; `tu.doi` là id đội (null nếu đội đã bị xóa). Ý nghĩa `loai` xem [03](03-co-so-du-lieu.md#qua_trinh_cong_tac-lịch-sử-công-tác-của-cán-bộ). Tài khoản `khach` cũng đọc được.
 Thứ tự sắp xếp: phòng/đội/cán bộ theo `thu_tu, id`; chuyên đề theo `ma`. `dois[0]` là đội chủ trì.
 
@@ -69,7 +70,8 @@ Tất cả chạy trong một giao dịch, kiểm tra `ver`, ghi nhật ký và 
 | `apiLuuCanBo` | `token, ver, input` | Thêm: `{ma?, ten, cv: 'DT'\|'DP'\|'CB', doi, ngay?, soQd?, ghiChu?}`. Sửa: `{id, ma, ten}` | Trùng mã; mã sai định dạng; ngày sai. Thêm mới: bỏ trống `ma` thì tự cấp; ghi dòng `tiep_nhan`; trả `{id, ma, ver}`. Sửa **chỉ đổi mã và họ tên**; `cv`, `doi` bị bỏ qua. |
 | `apiDieuChuyenCanBo` | `token, ver, id, input, cheDo` | `{doi, cv, ngay?, soQd?, ghiChu?}` | Đội, chức vụ trùng hiện tại; ngày sai. Đang công tác: đổi đội → `dieu_chuyen`, chỉ đổi chức vụ → `chuc_vu`; `cheDo = 'go'` gỡ mọi phân công khi đổi đội, giá trị khác thì giữ. Đã chuyển đi: tiếp nhận trở lại (`tiep_nhan`). |
 | `apiChuyenDiCanBo` | `token, ver, id, input` | `{lyDo, ngay?, soQd?, ghiChu?}` | Thiếu lý do; đã chuyển đi rồi. Gỡ **mọi** phân công, `doi_id = NULL`, ghi dòng `chuyen_di`. |
-| `apiXoaCanBo` | `token, ver, id` | | Phân công và quá trình công tác bị xóa theo. Chỉ dùng khi nhập nhầm. |
+| `apiPhanCongCanBo` | `token, ver, id, list, ngay?` | `list = [{cd, vt: 'c'\|'p'}]` | Danh sách rỗng; chuyên đề / vai trò không hợp lệ; chuyên đề chọn hai lần hoặc đã được phân công; cán bộ đã chuyển đi; ngày sai. Thêm phân công với ngày bắt đầu `ngay` (mặc định hôm nay). Giao diện gọi sau khi điều chuyển / tiếp nhận. |
+| `apiXoaCanBo` | `token, ver, id` | | Phân công, quá trình công tác và lịch sử phân công bị xóa theo. Chỉ dùng khi nhập nhầm. |
 | `apiSuaQuaTrinh` | `token, ver, idDòng, input` | `{ngay, soQd, lyDo, ghiChu}` | Ngày sai; thiếu lý do (dòng `chuyen_di`). Dòng `khoi_tao` không có ngày nên `ngay` bị bỏ qua. Không đổi đội, chức vụ hiện tại. |
 | `apiXoaQuaTrinh` | `token, ver, idDòng` | | Chỉ xóa dòng lịch sử. |
 | `apiLuuChuyenDe` | `token, ver, input` | `{id?, ma, ten, lv?, mota?, dois: [idĐộiChủTrì, …], pc: [{cb, vt: 'c'\|'p'}]}` | Thiếu mã/tên; chưa có đội; đội/cán bộ không hợp lệ; cán bộ đã chuyển khỏi đơn vị; cán bộ bị lặp; trùng mã |
@@ -77,7 +79,9 @@ Tất cả chạy trong một giao dịch, kiểm tra `ver`, ghi nhật ký và 
 
 **Ngày hiệu lực** (`ngay`, dạng `YYYY-MM-DD`): bỏ trống thì lấy ngày hôm nay (giờ Việt Nam). Không được sau hôm nay; với điều chuyển và chuyển đi thì không được trước ngày của lần thay đổi gần nhất của cán bộ đó.
 
-`apiLuuChuyenDe` khi sửa sẽ **xóa rồi ghi lại toàn bộ** `chuyen_de_doi` và `phan_cong` của chuyên đề đó; giao diện luôn gửi danh sách đầy đủ.
+`apiLuuChuyenDe` khi sửa sẽ **xóa rồi ghi lại toàn bộ** `chuyen_de_doi` và `phan_cong` của chuyên đề đó; giao diện luôn gửi danh sách đầy đủ. Người giữ nguyên vai trò được giữ ngày bắt đầu; người bị bỏ hoặc đổi vai trò thì lượt cũ được chuyển vào `lich_su_phan_cong` (“Gỡ khỏi chuyên đề” / “Đổi vai trò”).
+
+**Lịch sử phân công** (bản 2.3): gỡ phân công khi điều chuyển (`cheDo = 'go'`), chuyển khỏi đơn vị, sửa hoặc xóa chuyên đề đều chép lượt phân công sang `lich_su_phan_cong` trước khi xóa. Ngày kết thúc là ngày hiệu lực (điều chuyển, chuyển đi) hoặc ngày thao tác.
 
 ## 4.5. Nhập Excel, nhật ký, sao lưu 🔒
 

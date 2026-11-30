@@ -102,3 +102,8 @@ Ghi lại *vì sao* hệ thống được làm như hiện tại, để người
 - **Bối cảnh:** cần sơ đồ dạng cây hiện đến từng cán bộ, kể cả khi đội rất đông.
 - **Quyết định:** cấp phòng xếp ngang (đường nối bằng CSS), đội xếp dọc trong cột phòng, cán bộ xếp lưới tự giãn trong thẻ đội. Không dùng thư viện vẽ đồ thị (máy chủ không có npm, CSP chỉ cho script cùng nguồn). Dữ liệu lấy từ `apiTaiDuLieu` sẵn có.
 - **Hệ quả:** không đổi máy chủ. Nhiều phòng thì cuộn ngang trong khung sơ đồ; màn hình hẹp tự chuyển thành cây dọc.
+
+## QĐ-18. Lịch sử phân công là bảng riêng, chỉ ghi lượt đã kết thúc (bản 2.3)
+- **Bối cảnh:** khi gỡ phân công (điều chuyển, chuyển đi, sửa chuyên đề), dòng `phan_cong` bị xóa hẳn, nên không còn biết cán bộ từng phụ trách chuyên đề nào, nhất là người đã nghỉ.
+- **Quyết định:** thêm cột `phan_cong.tu_ngay` và bảng `lich_su_phan_cong` chỉ chứa các lượt **đã kết thúc**. Phân công đang có vẫn nằm ở `phan_cong`, nên mọi truy vấn cũ giữ nguyên. Lịch sử lưu kèm mã, tên chuyên đề để còn đọc được khi chuyên đề bị xóa. Mọi chỗ gỡ phân công đi qua một hàm `endPc()`. Đổi vai trò được tính là kết thúc lượt cũ, bắt đầu lượt mới.
+- **Hệ quả:** phân công có từ trước 2.3 không rõ ngày bắt đầu. Chỉ xóa cán bộ (dùng khi nhập nhầm) mới xóa lịch sử. Nhập lại Excel giữ lịch sử theo mã cán bộ và mã chuyên đề. Lịch sử chưa sửa / xóa được trên giao diện (chưa có nhu cầu).

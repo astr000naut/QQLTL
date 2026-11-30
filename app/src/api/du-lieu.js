@@ -16,10 +16,14 @@ module.exports = ({ db, auth, curVer }) => {
     const cd = db.prepare('SELECT id, ma, ten, linh_vuc AS lv, ghi_chu AS mota FROM chuyen_de ORDER BY ma, id').all();
     const byId = new Map(cd.map((c) => [c.id, Object.assign({}, c, { dois: [], pc: [] })]));
     for (const r of db.prepare('SELECT chuyen_de_id AS c, doi_id AS d FROM chuyen_de_doi ORDER BY chuyen_de_id, chu_quan DESC, thu_tu').all()) byId.get(r.c).dois.push(r.d);
-    for (const r of db.prepare('SELECT chuyen_de_id AS c, can_bo_id AS b, vai_tro AS v FROM phan_cong ORDER BY chuyen_de_id, vai_tro, rowid').all()) {
-      byId.get(r.c).pc.push({ cb: r.b, vt: r.v === 'chu_tri' ? 'c' : 'p' });
+    for (const r of db.prepare('SELECT chuyen_de_id AS c, can_bo_id AS b, vai_tro AS v, tu_ngay AS t FROM phan_cong ORDER BY chuyen_de_id, vai_tro, rowid').all()) {
+      byId.get(r.c).pc.push({ cb: r.b, vt: r.v === 'chu_tri' ? 'c' : 'p', tu: r.t || '' });
     }
-    return { pb: plain(pb), doi: plain(doi), cb: plain(cb), cd: [...byId.values()], qt };
+    const ls = db.prepare('SELECT * FROM lich_su_phan_cong ORDER BY den_ngay DESC, id DESC').all().map((r) => ({
+      id: r.id, cb: r.can_bo_id, cd: r.chuyen_de_id, ma: r.cd_ma, ten: r.cd_ten, vt: r.vai_tro === 'chu_tri' ? 'c' : 'p',
+      tu: r.tu_ngay || '', den: r.den_ngay, lyDo: r.ly_do
+    }));
+    return { pb: plain(pb), doi: plain(doi), cb: plain(cb), cd: [...byId.values()], qt, ls };
   }
 
   return {

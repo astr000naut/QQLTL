@@ -16,9 +16,9 @@ node scripts/kiem-tra.js     # hoặc: npm run check — cú pháp, 'use strict'
 | Tệp | Loại | Nội dung |
 |---|---|---|
 | `test/don-vi.test.js` | Đơn vị | Hàm thuần: `norm`, `suggest`, mã cán bộ, đọc chức vụ / vai trò / trạng thái, `parseImport` (file hợp lệ, các lỗi chính) |
-| `test/nang-cap.test.js` | Nâng cấp CSDL | DB 2.0 → mới nhất: cấp mã theo id, giữ id và phân công, ghi “Bắt đầu theo dõi”, có sao lưu, chạy lần hai không nâng cấp lại; DB mới tinh không sao lưu | 
+| `test/nang-cap.test.js` | Nâng cấp CSDL | DB 2.0 → mới nhất: cấp mã theo id, giữ id và phân công (ngày bắt đầu để trống, có bảng lịch sử phân công), ghi “Bắt đầu theo dõi”, có sao lưu, chạy lần hai không nâng cấp lại; DB mới tinh không sao lưu | 
 | `test/api.test.js` | Tích hợp qua HTTP | Kịch bản dài, **chạy tuần tự** (bước sau dùng dữ liệu của bước trước), xem bảng dưới |
-| `test/giao-dien.test.js` | Giao diện | Chạy các tệp `public/js/` trong Node với DOM giả: vẽ mọi trang (kể cả sơ đồ tổ chức: đủ phòng, đội, cán bộ, không gồm người đã chuyển đi), mở mọi hộp thoại, xuất Excel rồi nhập lại; mọi nút `data-act` đều trỏ tới hàm có thật và có trong `ACTIONS`; `index.html` không có mã nội tuyến; `app.css` chỉ có mã màu trong `:root` |
+| `test/giao-dien.test.js` | Giao diện | Chạy các tệp `public/js/` trong Node với DOM giả: vẽ mọi trang (kể cả sơ đồ tổ chức: đủ phòng, đội, cán bộ, không gồm người đã chuyển đi; mục “Đã từng phụ trách”, “Cán bộ từng phụ trách”; danh sách cán bộ chưa phân công ở trang chủ), mở mọi hộp thoại (kể cả phân công chuyên đề sau điều chuyển), xuất Excel rồi nhập lại; mọi nút `data-act` đều trỏ tới hàm có thật và có trong `ACTIONS`; `index.html` không có mã nội tuyến; `app.css` chỉ có mã màu trong `:root` |
 
 Các bước của `test/api.test.js` (mỗi bước in một dòng `✓`):
 
@@ -35,9 +35,10 @@ Các bước của `test/api.test.js` (mỗi bước in một dòng `✓`):
 | 9 | Chuyên đề nhiều đội, người ngoài đội, sửa chuyên đề | BR-02, BR-03 |
 | 10 | Mã cán bộ: tự cấp, chặn trùng mã (không phân biệt hoa thường), chặn sai định dạng, cho phép trùng họ tên; thêm cán bộ ghi “Tiếp nhận” | BR-01, QT-03 |
 | 10a | Điều chuyển, thay đổi chức vụ: ghi lịch sử (đội, phòng, chức vụ cũ/mới, số quyết định), kiểm tra ngày (sai, sau hôm nay, trước lần thay đổi gần nhất), giữ / gỡ phân công | QT-03a, BR-10, BR-11 |
-| 11 | Xóa cán bộ (phân công và quá trình công tác xóa theo), xóa chuyên đề | BR-05 |
-| 11a | Chuyển khỏi đơn vị (bắt buộc lý do, gỡ phân công, không phân công lại được), tiếp nhận trở lại, sửa / xóa dòng quá trình công tác | QT-03b–d, BR-12 |
-| 11b | Nhập lại theo mã cán bộ: giữ lịch sử, đổi id đội cũ sang id mới; ghi điều chuyển / chuyển đi; cảnh báo người không có trong file; lỗi mã không khớp tên, trùng mã, trạng thái sai, phân công người đã chuyển đi | BR-13 |
+| 10b | Phân công chuyên đề cho một cán bộ (lỗi: rỗng, vai trò sai, ngày sau hôm nay, đã phân công); sửa chuyên đề giữ ngày bắt đầu; đổi vai trò, bỏ người thì vào lịch sử phân công | QT-03e, BR-14 |
+| 11 | Xóa cán bộ (phân công và quá trình công tác xóa theo), xóa chuyên đề (lịch sử phân công giữ lại, mất liên kết) | BR-05, BR-14 |
+| 11a | Chuyển khỏi đơn vị (bắt buộc lý do, gỡ phân công vào lịch sử, không phân công lại được), tiếp nhận trở lại, sửa / xóa dòng quá trình công tác | QT-03b–d, BR-12 |
+| 11b | Nhập lại theo mã cán bộ: giữ quá trình công tác, lịch sử phân công và ngày bắt đầu phân công, đổi id đội cũ sang id mới; ghi điều chuyển / chuyển đi; cảnh báo người không có trong file; lỗi mã không khớp tên, trùng mã, trạng thái sai, phân công người đã chuyển đi | BR-13 |
 | 12 | Nhật ký, sao lưu, đổi mật khẩu khách làm phiên khách cũ hết hiệu lực | BR-09, QT-11 |
 | 13 | Thời hạn phiên: quản trị 15 phút nhàn rỗi; khách 12 giờ, hoặc 30 ngày nếu ghi nhớ | 1.7 |
 | 14 | Tiêu đề bảo mật (CSP không cho mã nội tuyến), tệp tĩnh (chặn đường dẫn ra ngoài `public/`), `/healthz` | 2.5 |
@@ -55,6 +56,8 @@ Chạy cục bộ: `cd app && PORT=3999 DB_PATH=/tmp/thu.db node server.js`, r�
 - [ ] Thêm / sửa / xóa chuyên đề
 - [ ] Thêm cán bộ: mã được gợi ý; gõ họ tên trùng người khác thì có cảnh báo
 - [ ] Điều chuyển một cán bộ (thử cả giữ và gỡ phân công); đổi chức vụ; xem bảng “Quá trình công tác” và mục “Biến động cán bộ của đội”
+- [ ] Sau khi điều chuyển sang đội khác, hộp thoại “Phân công chuyên đề” tự mở; thử “Để sau” và thử phân công; nếu đã gỡ phân công thì trang cán bộ có mục “Đã từng phụ trách”
+- [ ] Trang chủ (quản trị) có danh sách cán bộ chưa được phân công, nút Phân công mở đúng hộp thoại
 - [ ] Chuyển khỏi đơn vị một cán bộ đang chủ trì chuyên đề: có báo trước chuyên đề mất người chủ trì; người đó hiện ở cuối trang Cơ cấu tổ chức và tìm thấy kèm nhãn; tiếp nhận trở lại
 - [ ] Sửa ngày hiệu lực / số quyết định của một dòng quá trình công tác; ô ngày không cho chọn sau hôm nay
 - [ ] Mở hai tab cùng sửa một mục → tab thứ hai nhận thông báo “Dữ liệu vừa được thay đổi…”

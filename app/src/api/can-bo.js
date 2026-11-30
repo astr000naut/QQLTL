@@ -1,11 +1,11 @@
 'use strict';
-// API cán bộ: thêm, sửa mã/họ tên, điều chuyển, chuyển khỏi đơn vị, xóa; sửa/xóa dòng quá trình công tác.
+// API cán bộ: thêm, sửa mã/họ tên, điều chuyển, chuyển khỏi đơn vị, phân công chuyên đề, xóa; sửa/xóa dòng quá trình công tác.
 const { CV, DANG, DI } = require('../config');
 const { fail, text_, uniq, dmy, nextMaCb, maCb_ } = require('../util');
 const { ADMIN_ONLY } = require('../auth');
 const { NOWHERE, qtMeta } = require('../qua-trinh');
 
-module.exports = ({ db, tx, one, cnt, log_, auth, checkVer, bump, at, addQt, ngay_, allMaCb }) => ({
+module.exports = ({ db, tx, one, cnt, log_, auth, checkVer, bump, at, addQt, ngay_, endPc, allMaCb }) => ({
   // Thêm cán bộ: {ma?, ten, cv, doi, ngay?, soQd?, ghiChu?} – ghi "Tiếp nhận" vào quá trình công tác.
   // Sửa cán bộ: {id, ma, ten} – chỉ sửa mã và họ tên; đổi đội/chức vụ dùng apiDieuChuyenCanBo để có lịch sử.
   apiLuuCanBo(ctx, token, ver, input) {
@@ -48,7 +48,7 @@ module.exports = ({ db, tx, one, cnt, log_, auth, checkVer, bump, at, addQt, nga
       else if (c.doi_id !== doi.id) {
         loai = 'dieu_chuyen';
         if (cheDo === 'go') {
-          const n = db.prepare('DELETE FROM phan_cong WHERE can_bo_id=?').run(c.id).changes;
+          const n = endPc('p.can_bo_id=?', [c.id], ngay, 'Điều chuyển sang ' + doi.ten, me.username);
           if (n) note = ' (gỡ khỏi ' + n + ' chuyên đề)';
         }
       } else if (c.chuc_vu !== input.cv) loai = 'chuc_vu';
@@ -70,10 +70,33 @@ module.exports = ({ db, tx, one, cnt, log_, auth, checkVer, bump, at, addQt, nga
       const ngay = ngay_(input.ngay, c.id), m = qtMeta(input);
       if (!m.lyDo) fail('Vui lòng nhập lý do (ví dụ: nghỉ hưu, chuyển công tác).');
       const tu = at(c.doi_id, c.chuc_vu);
-      const n = db.prepare('DELETE FROM phan_cong WHERE can_bo_id=?').run(c.id).changes;
+      const n = endPc('p.can_bo_id=?', [c.id], ngay, 'Chuyển khỏi đơn vị: ' + m.lyDo, me.username);
       addQt(c.id, 'chuyen_di', ngay, tu, NOWHERE, m, me.username);
       db.prepare('UPDATE can_bo SET doi_id=NULL, trang_thai=? WHERE id=?').run(DI, c.id);
       log_(me.username, 'Cán bộ chuyển khỏi đơn vị', c.ho_ten + ' (' + c.ma_cb + '), ' + tu.doi + ': ' + m.lyDo + ', hiệu lực ' + dmy(ngay) + (m.soQd ? ', QĐ ' + m.soQd : '') + (n ? ' (gỡ khỏi ' + n + ' chuyên đề)' : ''));
+      return { ver: bump() };
+    });
+  },
+  // Phân công thêm chuyên đề cho một cán bộ đang công tác (dùng ngay sau khi điều chuyển, tiếp nhận).
+  // list: [{cd, vt: 'c'|'p'}]; ngay: ngày bắt đầu phụ trách (mặc định hôm nay).
+  apiPhanCongCanBo(ctx, token, ver, id, list, ngay) {
+    return tx(() => {
+      const me = auth(token, ADMIN_ONLY); checkVer(ver);
+      const c = one('SELECT * FROM can_bo WHERE id=?', Number(id)); if (!c) fail('Không tìm thấy cán bộ.');
+      if (c.trang_thai !== DANG) fail(c.ho_ten + ' đã chuyển khỏi đơn vị, không thể phân công.');
+      list = Array.isArray(list) ? list : [];
+      if (!list.length) fail('Vui lòng chọn ít nhất một chuyên đề.');
+      const tu = ngay_(ngay), seen = new Set(), ma = [];
+      for (const p of list) {
+        const t = one('SELECT id, ma FROM chuyen_de WHERE id=?', Number(p && p.cd)); if (!t) fail('Có chuyên đề không hợp lệ.');
+        if (p.vt !== 'c' && p.vt !== 'p') fail('Vai trò không hợp lệ.');
+        if (seen.has(t.id)) fail('Chuyên đề ' + t.ma + ' được chọn hai lần.');
+        if (one('SELECT 1 AS x FROM phan_cong WHERE chuyen_de_id=? AND can_bo_id=?', t.id, c.id)) fail('Cán bộ đã được phân công chuyên đề ' + t.ma + '.');
+        seen.add(t.id);
+        db.prepare('INSERT INTO phan_cong (chuyen_de_id, can_bo_id, vai_tro, tu_ngay) VALUES (?,?,?,?)').run(t.id, c.id, p.vt === 'c' ? 'chu_tri' : 'phoi_hop', tu);
+        ma.push(t.ma + (p.vt === 'c' ? ' (chủ trì)' : ' (phối hợp)'));
+      }
+      log_(me.username, 'Phân công chuyên đề', c.ho_ten + ' (' + c.ma_cb + '): ' + ma.join(', ') + ', từ ' + dmy(tu));
       return { ver: bump() };
     });
   },
