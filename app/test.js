@@ -1,9 +1,10 @@
 'use strict';
 // Kiểm thử tích hợp: node test.js  (dùng DB tạm, cổng tạm)
 const os = require('os'), path = require('path'), fs = require('fs');
-process.env.DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pc-')), 't.db');
 const assert = require('node:assert/strict');
-const { server, db, CFG, ensureUsers } = require('./server.js');
+const { createApp } = require('./src/app');
+const app = createApp({ DB_PATH: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pc-')), 't.db') });
+const { server, db, CFG, ensureUsers } = app;
 
 let port;
 const call = async (fn, ...args) => (await fetch(`http://127.0.0.1:${port}/api/${fn}`, { method: 'POST', body: JSON.stringify(args) })).json();
@@ -23,9 +24,9 @@ const SAMPLE = {
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const CVN = { DT: 'Đội trưởng', DP: 'Đội phó', CB: 'Cán bộ' };
 
-// Nâng cấp DB phiên bản 2.0 (chưa có mã cán bộ, trạng thái, quá trình công tác) – chạy trong tiến trình riêng
+// Nâng cấp DB phiên bản 2.0 (chưa có mã cán bộ, trạng thái, quá trình công tác)
 function testMigration() {
-  const { DatabaseSync } = require('node:sqlite'), { execFileSync } = require('node:child_process');
+  const { DatabaseSync } = require('node:sqlite');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-mig-')), f = path.join(dir, 'cu.db');
   const o = new DatabaseSync(f);
   o.exec(`PRAGMA foreign_keys = ON;
@@ -43,15 +44,20 @@ function testMigration() {
     INSERT INTO chuyen_de (ma, ten) VALUES ('CĐ-01', 'Một');
     INSERT INTO phan_cong VALUES (1, 2, 'chu_tri'), (1, 3, 'phoi_hop');`);
   o.close();
-  const run = () => JSON.parse(execFileSync(process.execPath, ['-e', `const { db } = require('./server.js'); process.stdout.write('\\n' + JSON.stringify({
-      cb: db.prepare('SELECT id, ma_cb, doi_id, ho_ten, trang_thai FROM can_bo ORDER BY id').all(), pc: db.prepare('SELECT * FROM phan_cong ORDER BY can_bo_id').all(),
-      qt: db.prepare('SELECT can_bo_id, loai, ngay, den_doi, den_phong, den_chuc_vu FROM qua_trinh_cong_tac ORDER BY id').all(), fk: db.prepare('PRAGMA foreign_key_check').all(),
-      seq: db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'can_bo'").get(),
-      bk: require('fs').readdirSync(require('path').join(${JSON.stringify(dir)}, 'backup')) }))`],
-    { cwd: __dirname, env: Object.assign({}, process.env, { DB_PATH: f }) }).toString().trim().split('\n').pop());
+  const run = () => {
+    const x = createApp({ DB_PATH: f }), q = (sql) => x.db.prepare(sql).all();
+    const r = {
+      cb: q('SELECT id, ma_cb, doi_id, ho_ten, trang_thai FROM can_bo ORDER BY id'), pc: q('SELECT * FROM phan_cong ORDER BY can_bo_id'),
+      qt: q('SELECT can_bo_id, loai, ngay, den_doi, den_phong, den_chuc_vu FROM qua_trinh_cong_tac ORDER BY id'), fk: q('PRAGMA foreign_key_check'),
+      seq: x.db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'can_bo'").get(), uv: x.db.prepare('PRAGMA user_version').get().user_version,
+      bk: fs.readdirSync(path.join(dir, 'backup'))
+    };
+    x.close();
+    return r;
+  };
   const m = run();
   assert.deepEqual(m.cb.map((c) => [c.id, c.ma_cb, c.doi_id, c.ho_ten, c.trang_thai]), [[2, 'CB0002', 1, 'Bình', 'dang_cong_tac'], [3, 'CB0003', 1, 'Cường', 'dang_cong_tac']]);
-  assert.equal(m.pc.length, 2); assert.deepEqual(m.fk, []); assert.equal(m.seq.seq, 3);
+  assert.equal(m.pc.length, 2); assert.deepEqual(m.fk, []); assert.equal(m.seq.seq, 3); assert.equal(m.uv, 2);
   assert.deepEqual(m.qt.map((q) => [q.can_bo_id, q.loai, q.ngay, q.den_doi, q.den_phong, q.den_chuc_vu]), [[2, 'khoi_tao', null, 'Đội 1', 'Phòng A', 'CB'], [3, 'khoi_tao', null, 'Đội 1', 'Phòng A', 'CB']]);
   assert.equal(m.bk.filter((x) => /^truoc-nang-cap-/.test(x)).length, 1);
   const m2 = run(); // chạy lại: không nâng cấp lần nữa
