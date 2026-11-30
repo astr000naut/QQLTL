@@ -115,6 +115,7 @@ Các tệp trong `public/js/` là script thường (không phải ES module), d�
 |---|---|
 | `core.js` | Trạng thái (`D, PB, DOI, CB, CBX, CD, QT`), `api()` xử lý chung các trường hợp `auth`/`mustChange`/`stale`, hàm tra cứu `cd(), cb(), doi(), pb(), leadsOf(), noLead()`… |
 | `ui.js` | Mảnh HTML dùng chung, `act()`, `actions()`, tìm kiếm |
+| `combo.js` | Ô chọn có tìm kiếm dùng chung: tự gắn cho mọi `<select>` có hơn 10 lựa chọn (giữ `<select>` gốc ẩn đi, phát `input` / `change` như cũ); tìm không dấu theo chữ hiển thị, tên nhóm và từ khóa `data-s` |
 | `excel.js` | Tải file mẫu, xuất toàn bộ, xuất danh sách |
 | `views.js` | Các trang `V['<hash>']` |
 | `so-do.js` | Trang sơ đồ tổ chức dạng cây: `V['so-do']`, `sdTree()`, `bindSoDo()` (lọc phòng, chế độ Gọn, tô sáng khi tìm) |
