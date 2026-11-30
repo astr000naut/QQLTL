@@ -1,0 +1,103 @@
+# 6. Vận hành và triển khai
+
+## 6.1. Môi trường đang chạy
+
+| Mục | Giá trị |
+|---|---|
+| Địa chỉ | `https://dngnguyen.online/qltl/` |
+| Máy chủ web | nginx, `/etc/nginx/sites-available/dngnguyen.online`: `location /qltl/ → proxy_pass http://127.0.0.1:3010/`, gửi `X-Real-IP`, `client_max_body_size 2m`; chứng chỉ Let's Encrypt (Certbot) |
+| Dịch vụ | systemd `qltl`, tệp `/etc/systemd/system/qltl.service`, chạy bằng user `qltl` |
+| Mã nguồn đang chạy | `/opt/qltl/` (`server.js`, `public/`, `package.json`, `README.md`), chủ sở hữu `root` |
+| Dữ liệu | `/var/lib/qltl/phancong.db` (+ `-wal`, `-shm`), chủ sở hữu `qltl`, quyền thư mục `700` |
+| Sao lưu | `/var/lib/qltl/backup/` |
+| Node.js | `/usr/bin/node`, v22.22 (yêu cầu ≥ 22.13) |
+| Mã nguồn gốc (git) | `/root/QQLTL` (thư mục `app/`) |
+
+Biến môi trường trong unit: `HOST=127.0.0.1`, `PORT=3010`, `DB_PATH=/var/lib/qltl/phancong.db`, `TRUST_PROXY=1`. Unit có `ProtectSystem=strict`, `ProtectHome=true`, `NoNewPrivileges`, `PrivateTmp`; chỉ ghi được vào `/var/lib/qltl`. `Restart=always` sau 5 giây.
+
+Các thông số còn lại (thời hạn phiên, số lần nhập sai, số bản sao lưu) nằm ở khối `CFG` đầu `server.js`.
+
+## 6.2. Sao lưu
+
+**Tự động:** trước mỗi lần nhập Excel, hệ thống tạo `backup/truoc-nhap-*.db` và giữ 10 bản mới nhất.
+
+**Thủ công qua giao diện:** *Quản trị → Tải bản sao lưu dữ liệu*. Tệp chứa cả hash mật khẩu, cần cất giữ cẩn thận.
+
+**Thủ công trên máy chủ** (an toàn khi dịch vụ đang chạy):
+```bash
+# máy chủ chưa cài sqlite3, nên dùng chính Node (giống cách hệ thống tự sao lưu)
+F=/var/lib/qltl/backup/thu-cong-$(date +%Y%m%d%H%M%S).db
+sudo -u qltl node -e "new (require('node:sqlite').DatabaseSync)('/var/lib/qltl/phancong.db').exec(\"VACUUM INTO '$F'\")"
+ls -l "$F"
+```
+Không dùng `cp phancong.db` khi dịch vụ đang chạy, vì dữ liệu mới nhất có thể còn nằm trong tệp `-wal`.
+
+Nên định kỳ chép thư mục `/var/lib/qltl/backup/` ra ngoài máy chủ. Hiện **chưa có** lịch sao lưu tự động (xem [09](09-ton-dong.md)).
+
+## 6.3. Khôi phục từ bản sao lưu
+
+```bash
+sudo systemctl stop qltl
+cd /var/lib/qltl
+sudo mv phancong.db phancong.db.hong-$(date +%Y%m%d%H%M%S)      # giữ lại bản hiện tại
+sudo rm -f phancong.db-wal phancong.db-shm
+sudo cp backup/truoc-nhap-YYYYMMDDHHMMSS.db phancong.db
+sudo chown qltl:qltl phancong.db && sudo chmod 644 phancong.db
+sudo systemctl start qltl
+curl -s http://127.0.0.1:3010/healthz
+```
+Sau khi khôi phục, tài khoản và mật khẩu trở về trạng thái lúc sao lưu. Mọi phiên đăng nhập đang mở hết hiệu lực.
+
+## 6.4. Cập nhật mã nguồn (triển khai bản mới)
+
+Hiện triển khai bằng cách chép tay từ `/root/QQLTL/app` sang `/opt/qltl`.
+
+```bash
+cd /root/QQLTL/app
+node test.js                                   # 1. Kiểm thử phải qua hết
+git status                                     # 2. Đã commit chưa
+STAMP=$(date +%Y%m%d%H%M%S)                    # 3. Lưu lại mã đang chạy
+sudo mkdir -p /var/lib/qltl/backup/ma-truoc-$STAMP
+sudo cp -r /opt/qltl/server.js /opt/qltl/public /var/lib/qltl/backup/ma-truoc-$STAMP/
+sudo cp server.js package.json README.md /opt/qltl/    # 4. Chép mã mới (không chép test.js, data/)
+sudo cp -r public/. /opt/qltl/public/
+sudo systemctl restart qltl                    # 5. Khởi động lại
+systemctl status qltl --no-pager
+curl -s http://127.0.0.1:3010/healthz          # 6. Kiểm tra: {"ok":true}
+journalctl -u qltl -n 30 --no-pager
+```
+Mở trang web, đăng nhập và kiểm tra nhanh vài trang. Nếu có lỗi, chép lại thư mục `ma-truoc-$STAMP` vào `/opt/qltl` rồi khởi động lại dịch vụ.
+
+Kiểm tra bản đang chạy có khớp git không: `diff -r /root/QQLTL/app/public /opt/qltl/public && diff /root/QQLTL/app/server.js /opt/qltl/server.js`.
+
+## 6.5. Việc quản trị thường gặp
+
+| Việc | Lệnh |
+|---|---|
+| Xem trạng thái / log | `systemctl status qltl`, `journalctl -u qltl -f` |
+| Khởi động lại | `sudo systemctl restart qltl` |
+| **Quên mật khẩu `quantri`** | `cd /opt/qltl && sudo -u qltl DB_PATH=/var/lib/qltl/phancong.db node server.js --reset-admin`. Mật khẩu tạm in ra màn hình; phải đổi ở lần đăng nhập đầu. |
+| Tạo lại tài khoản bị thiếu | Như trên nhưng dùng `--khoi-tao` |
+| Quên mật khẩu `khach` | Đăng nhập `quantri` → *Quản lý tài khoản* → đặt mật khẩu mới |
+| Tài khoản bị khóa tạm do nhập sai | Đợi 15 phút, hoặc khởi động lại dịch vụ (bộ đếm nằm trong bộ nhớ) |
+| Xem nhật ký thao tác | Giao diện *Nhật ký hệ thống*, hoặc `sudo -u qltl node -e "console.table(new (require('node:sqlite').DatabaseSync)('/var/lib/qltl/phancong.db').prepare('SELECT * FROM log ORDER BY n DESC LIMIT 50').all())"` |
+
+Lưu ý: chạy `--reset-admin` với đúng `DB_PATH` thật. Nếu thiếu biến này, lệnh sẽ tạo một DB mới trống ở `/opt/qltl/data/` (và lỗi do không có quyền ghi).
+
+## 6.6. Xử lý sự cố
+
+| Hiện tượng | Kiểm tra |
+|---|---|
+| Trang báo 502 Bad Gateway | `systemctl status qltl`; `journalctl -u qltl -n 50`. Thường do lỗi cú pháp sau khi cập nhật mã → khôi phục mã cũ. |
+| “Có lỗi phía máy chủ” | Xem `journalctl -u qltl`, nơi in đầy đủ ngoại lệ. |
+| Nhập Excel báo lỗi 413 | File vượt 2 MB ở nginx → tăng `client_max_body_size`, `nginx -t && systemctl reload nginx`. |
+| “Dữ liệu vừa được thay đổi ở nơi khác” | Bình thường khi có hai nơi cùng sửa; làm lại thao tác. |
+| Nhật ký ghi IP là `127.0.0.1` | Kiểm tra `TRUST_PROXY=1` và nginx có gửi `X-Real-IP`. |
+| Không xuất/nhập được Excel | Trình duyệt không tải được `/qltl/vendor/xlsx.full.min.js`, tải lại trang. |
+| `database is locked` | Có tiến trình khác (ví dụ lệnh `node -e` đang mở DB) giữ khóa ghi, hãy đóng nó. |
+
+## 6.7. Dữ liệu cũ và tệp liên quan
+
+- Tệp dữ liệu bản 1.x (`qltl.db`) không còn trên máy chủ (kiểm tra ngày 30/11/2026).
+- `/var/lib/qltl/backup/truoc-giao-dien-moi-20261129173802/`: mã giao diện cũ, lưu trước khi triển khai commit `5e6efd8`.
+- `/root/qltl-tai-khoan-mau.tsv`: danh sách tài khoản mẫu kèm **mật khẩu tạm ở dạng chữ thường**, nằm ngoài repo. Nên xóa khi không còn cần.
