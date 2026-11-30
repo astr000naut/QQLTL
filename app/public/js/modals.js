@@ -62,7 +62,7 @@ function editCd(id, preset){
     <div class="field"><label for="e_lv">Lĩnh vực</label><input id="e_lv" list="lvlist" value="${esc(c.lv)}"><datalist id="lvlist">${[...new Set(CD.map(x=>x.lv).filter(Boolean))].map(l=>`<option value="${esc(l)}">`).join('')}</datalist></div></div>
     <div class="field"><label for="e_ten">Tên chuyên đề <span class="req">*</span></label><input id="e_ten" value="${esc(c.ten)}"></div>
     <div class="two"><div class="field"><label for="e_chu">Đơn vị chủ trì <span class="req">*</span></label><select id="e_chu"><option value="">— Chọn phòng hoặc đội —</option>${unitOptions(st.chu,[],' (cấp phòng)')}</select></div>
-    <div class="field"><label for="e_phoiSel">Đơn vị phối hợp</label><div class="chipsel" id="e_phoi"></div><select id="e_phoiSel" data-nosnap="1"></select></div></div>
+    <div class="field"><label for="e_phoiSel">Đơn vị phối hợp</label><select id="e_phoiSel" data-nosnap="1"></select><div class="chipsel" id="e_phoi"></div></div></div>
     <div class="field"><span class="flabel">Cán bộ chủ trì</span>${pickerHtml('lead','Tìm cán bộ chủ trì theo tên, mã, đơn vị, chức danh…')}</div>
     <div class="field"><span class="flabel">Cán bộ phối hợp</span>${pickerHtml('co','Tìm cán bộ phối hợp theo tên, mã, đơn vị, chức danh…')}</div>
     <div class="field"><label for="e_mt">Ghi chú</label><textarea id="e_mt" rows="2">${esc(c.mota)}</textarea></div>`,

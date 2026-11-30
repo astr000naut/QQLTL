@@ -309,6 +309,9 @@ details.xm[open] > summary::before{content:"− "}
 .filters input[type=search]{flex:1 1 240px}
 input[type=search],input[type=text],input[type=password],input[type=date],input:not([type]),select,textarea{padding:8px 11px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);min-width:0;max-width:100%;min-height:40px}
 @supports (-webkit-touch-callout:none){input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-height:40px}input[type=date]::-webkit-date-and-time-value{text-align:left}}
+/* ô nhập, ô chọn, ô tìm của combobox cùng cao 40px để các ô ngang hàng thẳng nhau */
+select{height:40px}
+.field > input:not([type=checkbox]):not([type=radio]):not([type=file]){line-height:22px}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft)}
 .check{display:flex;gap:9px;align-items:flex-start;font-size:15px;cursor:pointer}
 .check input{margin:4px 0 0;width:17px;height:17px;flex:none}
@@ -347,13 +350,14 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--primary)
 /* ô chọn có tìm kiếm (js/combo.js): thay cho <select> có hơn 10 lựa chọn */
 .combo-src{display:none!important}
 .combo{position:relative;min-width:0}
-.combo > input[type=search]{width:100%;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 16px) 50%,calc(100% - 11px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+.combo > input[type=search]{display:block;width:100%;height:40px;line-height:22px;-webkit-appearance:none;appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 16px) 50%,calc(100% - 11px) 50%;background-size:5px 5px;background-repeat:no-repeat}
 .combo > input[type=search]::-webkit-search-cancel-button{display:none}
 .combo-list{position:absolute;left:0;right:0;z-index:40;min-width:min(280px,85vw);background:var(--surface);box-shadow:var(--shadow)}
 .picker .opt.on{background:var(--surface-2)}
 .picker .opt.cur{font-weight:600}
 .filters > .combo{flex:0 1 220px}
-.chipsel{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.chipsel{display:flex;flex-wrap:wrap;gap:6px}
+.chipsel:empty{display:none}
 .chipsel span{display:inline-flex;align-items:center;gap:4px;padding:3px 4px 3px 10px;border:1px solid var(--co-line);background:var(--primary-soft);color:var(--primary);border-radius:999px;font-size:14px}
 .chipsel .x{font-size:17px;padding:0 6px;color:var(--primary)}
 .note{background:var(--lead-soft);border:1px solid var(--lead-line);border-radius:var(--r);padding:12px 14px;font-size:15px;display:flex;flex-direction:column;gap:6px}

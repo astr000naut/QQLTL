@@ -4,6 +4,10 @@ Ghi mới nhất lên đầu. Mỗi mục gồm ngày, commit và các thay đ�
 
 ## [Chưa phát hành]
 
+### 2.4.2: Sửa ô chọn bị lệch
+- Hai ô chọn đặt cạnh nhau trong hộp thoại không còn lệch: ô nhập, ô chọn, ô tìm của combobox cùng cao 40 px.
+- *Đơn vị phối hợp* (hộp thoại chuyên đề): danh sách đơn vị đã chọn chuyển xuống dưới ô chọn, ẩn khi chưa chọn, nên ô ngang hàng với *Đơn vị chủ trì*.
+
 ### 2.4.1: Ô chọn có tìm kiếm
 - **Mọi ô chọn có hơn 10 lựa chọn** (cán bộ, phòng, đội, đơn vị chủ trì / phối hợp, nơi công tác, bộ lọc trang Chuyên đề…) có ô tìm: gõ vài chữ không cần dấu, không cần đúng thứ tự (ví dụ `hung doi truong`); dùng phím ↑ ↓ và Enter để chọn, Esc để đóng. Ô ít lựa chọn vẫn là ô chọn bình thường.
 - **Tìm cán bộ** theo họ tên, mã cán bộ, nơi công tác, chức danh đang giữ (kể cả kiêm nhiệm): ở hộp thoại *Giao chức danh* và ô thêm cán bộ chủ trì / phối hợp của chuyên đề.
