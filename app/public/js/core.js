@@ -7,6 +7,8 @@ const $ = s=>document.querySelector(s);
 const $$ = s=>[...document.querySelectorAll(s)];
 const esc = s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm = s=>String(s==null?'':s).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase();
+// màn hình điện thoại (cùng ngưỡng với @media(max-width:720px) trong app.css)
+const isPhone = ()=>typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches;
 const isAdmin = ()=>!!(D && D.me && D.me.vaiTro==='quan_tri');
 function readToken(){ try{ return localStorage.getItem('pc-token') || sessionStorage.getItem('pc-token') }catch(e){ return null } }
 function saveToken(t, persist){ try{ localStorage.removeItem('pc-token'); sessionStorage.removeItem('pc-token'); (persist?localStorage:sessionStorage).setItem('pc-token', t) }catch(e){} token=t }

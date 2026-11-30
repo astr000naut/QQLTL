@@ -4,6 +4,16 @@ Ghi mới nhất lên đầu. Mỗi mục gồm ngày, commit và các thay đ�
 
 ## [Chưa phát hành]
 
+### 2.3.1: Sửa giao diện trên điện thoại
+- **Menu thả xuống không còn tràn ra ngoài màn hình:** nút *Cập nhật* trên các trang, menu *Quản trị*, menu tài khoản mở thành bảng chọn ở đáy màn hình; chạm ra ngoài để đóng. Trên máy tính, menu tự mở sang phải khi nút nằm sát mép trái.
+- **Đầu trang không che nội dung:** cuộn xuống thì đầu trang ẩn, cuộn lên thì hiện lại; khi trang tự cuộn tới một mục, mục đó không bị đầu trang che.
+- **Hộp thoại** chiếm toàn màn hình, tiêu đề và nút Lưu / Hủy luôn hiện; không tự bật bàn phím khi mở; khi chọn cán bộ chủ trì / phối hợp, ô tìm tự đưa lên đầu để danh sách gợi ý không bị bàn phím che; thông báo ngắn không đè lên nút Lưu.
+- **Không còn tràn ngang:** danh sách kết quả của ô tìm đầu trang; ô chọn phòng / đội / lĩnh vực khi tên dài; ô ngày trên iPhone; nút chọn phòng ở Sơ đồ tổ chức; các lưới thẻ (trang chủ, ô “Cần lưu ý”, trang tài khoản) ở màn hình 320 px.
+- Ô tìm đầu trang dùng cỡ chữ 16 px để iPhone không tự phóng to khi chạm vào.
+- Thanh điều hướng: mục đang xem luôn thấy, mép phải mờ đi khi còn mục bị khuất.
+- Hộp thoại phân công đưa ô vai trò xuống dưới tên chuyên đề; bảng chéo giữ cột tên cán bộ khi vuốt ngang.
+- Không đổi máy chủ, API hay CSDL.
+
 ### 2.3.0: Lịch sử phân công chuyên đề, phân công ngay sau điều chuyển
 - **Lịch sử phân công:** khi cán bộ thôi phụ trách một chuyên đề (gỡ khi điều chuyển, chuyển khỏi đơn vị, bị bỏ hoặc đổi vai trò khi sửa chuyên đề, chuyên đề bị xóa, nhập lại Excel), lượt phân công được lưu lại với vai trò, thời gian phụ trách (từ ngày – đến ngày) và lý do kết thúc.
   - Trang cán bộ (kể cả người đã chuyển khỏi đơn vị) có mục **“Đã từng phụ trách”**; trang chuyên đề có mục **“Cán bộ từng phụ trách”**.
