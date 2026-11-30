@@ -34,6 +34,9 @@ module.exports = ({ db, tx, one, cnt, log_, auth, checkVer, bump }) => ({
       if (!p) fail('Không tìm thấy phòng.');
       const n = cnt('SELECT COUNT(*) n FROM doi WHERE phong_ban_id=?', p.id);
       if (n) fail('Không xóa được: ' + p.ten + ' còn ' + n + ' đội. Vui lòng chuyển hoặc xóa các đội trước.');
+      const nc = cnt('SELECT COUNT(*) n FROM can_bo WHERE phong_ban_id=?', p.id), nd = cnt('SELECT COUNT(*) n FROM chuyen_de_don_vi WHERE phong_ban_id=?', p.id);
+      const nr = cnt('SELECT COUNT(*) n FROM chuc_danh_can_bo WHERE phong_ban_id=?', p.id);
+      if (nc || nd || nr) fail('Không xóa được: ' + p.ten + ' còn ' + [nc && nc + ' cán bộ trực thuộc', nd && nd + ' chuyên đề', nr && nr + ' người giữ chức danh của phòng'].filter(Boolean).join(', ') + '. Vui lòng chuyển hoặc xóa trước.');
       db.prepare('DELETE FROM phong_ban WHERE id=?').run(p.id);
       log_(me.username, 'Xóa phòng', p.ten);
       return { ver: bump() };
@@ -54,6 +57,7 @@ module.exports = ({ db, tx, one, cnt, log_, auth, checkVer, bump }) => ({
       if (id) {
         if (!one('SELECT id FROM doi WHERE id=?', id)) fail('Không tìm thấy đội.');
         uniq(() => db.prepare('UPDATE doi SET ten=?, phong_ban_id=? WHERE id=?').run(ten, pb, id), dup);
+        db.prepare('UPDATE can_bo SET phong_ban_id=? WHERE doi_id=?').run(pb, id); // cán bộ của đội chuyển theo đội
         log_(me.username, 'Sửa đội', ten);
       } else {
         const n = cnt('SELECT COUNT(*) n FROM doi WHERE phong_ban_id=?', pb);
@@ -69,8 +73,9 @@ module.exports = ({ db, tx, one, cnt, log_, auth, checkVer, bump }) => ({
       checkVer(ver);
       const d = one('SELECT * FROM doi WHERE id=?', Number(id));
       if (!d) fail('Không tìm thấy đội.');
-      const nc = cnt('SELECT COUNT(*) n FROM can_bo WHERE doi_id=?', d.id), nd = cnt('SELECT COUNT(*) n FROM chuyen_de_doi WHERE doi_id=?', d.id);
-      if (nc || nd) fail('Không xóa được: ' + d.ten + ' còn ' + nc + ' cán bộ và ' + nd + ' chuyên đề. Vui lòng chuyển hoặc xóa trước.');
+      const nc = cnt('SELECT COUNT(*) n FROM can_bo WHERE doi_id=?', d.id), nd = cnt('SELECT COUNT(*) n FROM chuyen_de_don_vi WHERE doi_id=?', d.id);
+      const nr = cnt('SELECT COUNT(*) n FROM chuc_danh_can_bo WHERE doi_id=?', d.id);
+      if (nc || nd || nr) fail('Không xóa được: ' + d.ten + ' còn ' + [nc && nc + ' cán bộ', nd && nd + ' chuyên đề', nr && nr + ' người giữ chức danh của đội'].filter(Boolean).join(', ') + '. Vui lòng chuyển hoặc xóa trước.');
       db.prepare('DELETE FROM doi WHERE id=?').run(d.id);
       log_(me.username, 'Xóa đội', d.ten);
       return { ver: bump() };

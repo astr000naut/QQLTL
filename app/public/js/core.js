@@ -1,8 +1,9 @@
 'use strict';
 // Trạng thái, gọi máy chủ, truy vấn dữ liệu đã tải
 /* ===== Trạng thái ===== */
-const CV = {DT:'Đội trưởng', DP:'Đội phó', CB:'Cán bộ'};
-let D = null, PB = [], DOI = [], CB = [], CBX = [], CD = [], QT = [], LS = [], token = null, IMP = null;  // CB: cán bộ đang công tác; CBX: mọi cán bộ (kể cả đã chuyển đi); LS: lượt phân công đã kết thúc
+// CB: cán bộ đang công tác; CBX: mọi cán bộ (kể cả đã chuyển đi); LS: lượt phân công đã kết thúc
+// CHD: danh mục chức danh; KN: chức danh đang giữ (một người giữ được nhiều chức danh ở nhiều phòng, đội)
+let D = null, PB = [], DOI = [], CB = [], CBX = [], CD = [], QT = [], LS = [], CHD = [], KN = [], token = null, IMP = null;
 const $ = s=>document.querySelector(s);
 const $$ = s=>[...document.querySelectorAll(s)];
 const esc = s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -34,7 +35,7 @@ async function api(fn, ...args){
   return null;
 }
 const W = (fn, ...args) => api(fn, token, D.ver, ...args);   // thao tác ghi: kèm phiên bản dữ liệu
-function index(){ PB=D.pb; DOI=D.doi; CBX=D.cb; CB=CBX.filter(c=>!isGone(c)); CD=D.cd; QT=D.qt||[]; LS=D.ls||[] }
+function index(){ PB=D.pb; DOI=D.doi; CBX=D.cb; CB=CBX.filter(c=>!isGone(c)); CD=D.cd; QT=D.qt||[]; LS=D.ls||[]; CHD=D.chd||[]; KN=D.kn||[] }
 async function reload(){ const r = await api('apiTaiDuLieu', token); if (r) { D=r; index(); } return !!r }
 async function saved(msg, hash){ if (await reload()) { toast(msg); if (hash && location.hash!=='#'+hash) location.hash = hash; else route(); } }
 function toast(msg){ const t=document.createElement('div'); t.className='toast'; t.setAttribute('role','status'); t.textContent=msg; $('#toastRoot').append(t); setTimeout(()=>t.remove(), 3500) }
@@ -48,18 +49,39 @@ const lastOut = id=>qtOf(id).filter(q=>q.loai==='chuyen_di').pop();
 const cbName = id=>{const c=cb(id); if(!c) return ''; return CBX.some(x=>x.id!==c.id&&norm(x.ten)===norm(c.ten))?`${c.ten} (${c.ma})`:c.ten};
 const nextMa = ()=>{let n=0; CBX.forEach(c=>{const m=/^CB(\d+)$/i.exec(c.ma); if(m) n=Math.max(n,+m[1])}); return 'CB'+String(n+1).padStart(4,'0')};
 const dmy = s=>s?`${s.slice(8,10)}/${s.slice(5,7)}/${s.slice(0,4)}`:'';
-const ORDER = 'DT DP CB';
+/* Đơn vị: khóa 'p3' (phòng id 3) hoặc 'd5' (đội id 5); nơi công tác của cán bộ là một đội, hoặc phòng khi không ở đội nào */
+const unitOf = c=>c.doi?'d'+c.doi:'p'+c.pb;
+const uObj = k=>k&&k[0]==='d'?doi(+k.slice(1)):k&&k[0]==='p'?pb(+k.slice(1)):null;
+const uName = k=>(uObj(k)||{}).ten||'';
+const uPb = k=>k&&k[0]==='d'?(doi(+k.slice(1))||{}).pb:k?+k.slice(1):0;   // phòng chứa đơn vị
+const noiName = c=>uName(unitOf(c));
+/* Chức danh */
+const chd = id=>CHD.find(x=>x.id===id);
+const chdName = k=>(chd(k.chd)||{}).ten||'';
+const knOf = id=>KN.filter(k=>k.cb===id);
+const knAt = key=>KN.filter(k=>k.dv===key);
+const headsAt = key=>knAt(key).filter(k=>(chd(k.chd)||{}).tr);
+const rolesAt = (id,key)=>KN.filter(k=>k.cb===id&&k.dv===key).map(chdName);
+const rank = (id,key)=>{const i=KN.filter(k=>k.cb===id&&k.dv===key).map(k=>CHD.findIndex(x=>x.id===k.chd));return i.length?Math.min(...i):999};
+// viết tắt chức danh: Đội trưởng → ĐT, Phó Trưởng phòng → PTP
+const abbr = t=>String(t||'').split(/\s+/).filter(Boolean).map(w=>w[0].toUpperCase()).join('');
+// tên chức danh cũ (mã trước bản 2.4) trong quá trình công tác
+const cvT = s=>({DT:'Đội trưởng',DP:'Đội phó',CB:''})[s]??(s||'');
+const byRank = key=>(a,b)=>rank(a.id,key)-rank(b.id,key);
 const doiOfPb = id=>DOI.filter(d=>d.pb===id);
-const cbOfDoi = id=>CB.filter(c=>c.doi===id).sort((a,b)=>ORDER.indexOf(a.cv)-ORDER.indexOf(b.cv));
-const cdOfDoi = id=>CD.filter(c=>c.dois.includes(id));
-const cdOfPb = id=>CD.filter(c=>c.dois.some(d=>doi(d)&&doi(d).pb===id));
+const cbOfDoi = id=>CB.filter(c=>c.doi===id).sort(byRank('d'+id));
+const cbOfPb = id=>CB.filter(c=>c.pb===id&&!c.doi).sort(byRank('p'+id));   // cán bộ trực thuộc phòng (không ở đội nào)
+const cdOfDoi = id=>CD.filter(c=>c.dv.includes('d'+id));
+const cdOfPb = id=>CD.filter(c=>c.dv.some(k=>uPb(k)===id));
 const cdOfCb = id=>CD.filter(c=>c.pc.some(p=>p.cb===id));
 const roleIn = (c,id)=>{const p=c.pc.find(p=>p.cb===id);return p&&p.vt};
 const leadsOf = c=>c.pc.filter(p=>p.vt==='c').map(p=>p.cb);
 const cosOf = c=>c.pc.filter(p=>p.vt==='p').map(p=>p.cb);
-const isOut = (c,id)=>!c.dois.includes(cb(id).doi);
-const truongOf = id=>cbOfDoi(id).find(x=>x.cv==='DT');
-const memberCount = pid=>doiOfPb(pid).reduce((s,d)=>s+cbOfDoi(d.id).length,0);
+// cán bộ thuộc (hoặc giữ chức danh ở) một trong các đơn vị `keys`; đơn vị là phòng thì gồm cả cán bộ các đội của phòng
+const inUnits = (x,keys)=>{const mine=[unitOf(x),...knOf(x.id).map(k=>k.dv)];return keys.some(k=>mine.includes(k)||k==='p'+x.pb)};
+const isOut = (c,id)=>!inUnits(cb(id),c.dv);
+const truongOf = id=>{const h=headsAt('d'+id)[0];return h&&cb(h.cb)};
+const memberCount = pid=>CB.filter(c=>c.pb===pid).length;
 const noLead = ()=>CD.filter(c=>!c.pc.some(p=>p.vt==='c'));
 const idleCb = ()=>CB.filter(c=>!cdOfCb(c.id).length);   // cán bộ đang công tác chưa được phân công chuyên đề nào
 const lsOfCb = id=>LS.filter(x=>x.cb===id), lsOfCd = id=>LS.filter(x=>x.cd===id);

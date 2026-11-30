@@ -11,6 +11,7 @@ const GROUPS = [
   require('./du-lieu'),
   require('./co-cau'),
   require('./can-bo'),
+  require('./chuc-danh'),
   require('./chuyen-de'),
   require('./nhap-excel'),
   require('./he-thong')
