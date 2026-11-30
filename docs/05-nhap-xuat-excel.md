@@ -29,7 +29,7 @@ Giá trị được chấp nhận (không phân biệt dấu và hoa thường):
 
 Trên giao diện, trình duyệt ánh xạ tên sheet sang khóa JSON. Tải file mẫu bằng nút *Tải file mẫu* (`mau-nhap-phan-cong.xlsx`).
 
-## 5.3. Quy tắc kiểm tra (`parseImport` trong `server.js`)
+## 5.3. Quy tắc kiểm tra (`parseImport` trong `src/nhap-excel/doc-file.js`)
 
 Tên được so khớp sau khi chuẩn hóa (`norm`: bỏ dấu, chữ thường, gộp khoảng trắng). Vì vậy `Đội 1` và `doi  1` được coi là một.
 
@@ -52,7 +52,7 @@ Khi không tìm thấy tên, hệ thống gợi ý tên gần nhất (khoảng c
 - Đội chưa có cán bộ; phòng chưa có đội.
 - Dòng phân công có mã nhưng chưa ghi họ tên.
 
-## 5.4. Quy trình ghi (`apiGhiNhap`)
+## 5.4. Quy trình ghi (`apiGhiNhap`, `writeImport` trong `src/nhap-excel/ghi.js`)
 
 1. Kiểm tra lại toàn bộ (không tin kết quả kiểm tra ở bước trước).
 2. Sao lưu vào `<thư mục DB>/backup/truoc-nhap-YYYYMMDDHHMMSS.db` bằng `VACUUM INTO`. Chỉ giữ 10 bản `truoc-nhap-*.db` mới nhất (`CFG.KEEP_BACKUPS`).

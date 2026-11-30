@@ -1,10 +1,13 @@
 'use strict';
-// Kiểm thử tích hợp: node test.js  (dùng DB tạm, cổng tạm)
+// Kịch bản tích hợp qua HTTP, chạy tuần tự trên một DB tạm (các bước sau dùng dữ liệu của bước trước).
+// Chạy: npm test  (hoặc node --test test/)
 const os = require('os'), path = require('path'), fs = require('fs');
 const assert = require('node:assert/strict');
-const { createApp } = require('./src/app');
+const { test, after } = require('node:test');
+const { createApp } = require('../src/app');
 const app = createApp({ DB_PATH: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pc-')), 't.db') });
 const { server, db, CFG, ensureUsers } = app;
+after(() => app.close());
 
 let port;
 const call = async (fn, ...args) => (await fetch(`http://127.0.0.1:${port}/api/${fn}`, { method: 'POST', body: JSON.stringify(args) })).json();
@@ -24,55 +27,13 @@ const SAMPLE = {
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const CVN = { DT: 'Đội trưởng', DP: 'Đội phó', CB: 'Cán bộ' };
 
-// Nâng cấp DB phiên bản 2.0 (chưa có mã cán bộ, trạng thái, quá trình công tác)
-function testMigration() {
-  const { DatabaseSync } = require('node:sqlite');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-mig-')), f = path.join(dir, 'cu.db');
-  const o = new DatabaseSync(f);
-  o.exec(`PRAGMA foreign_keys = ON;
-    CREATE TABLE phong_ban (id INTEGER PRIMARY KEY AUTOINCREMENT, ten TEXT NOT NULL UNIQUE, viet_tat TEXT NOT NULL DEFAULT '', thu_tu INTEGER NOT NULL DEFAULT 0);
-    CREATE TABLE doi (id INTEGER PRIMARY KEY AUTOINCREMENT, phong_ban_id INTEGER NOT NULL REFERENCES phong_ban(id) ON DELETE RESTRICT, ten TEXT NOT NULL UNIQUE, thu_tu INTEGER NOT NULL DEFAULT 0);
-    CREATE TABLE can_bo (id INTEGER PRIMARY KEY AUTOINCREMENT, doi_id INTEGER NOT NULL REFERENCES doi(id) ON DELETE RESTRICT,
-      ho_ten TEXT NOT NULL, chuc_vu TEXT NOT NULL DEFAULT 'CB' CHECK (chuc_vu IN ('DT','DP','CB')), thu_tu INTEGER NOT NULL DEFAULT 0, UNIQUE (doi_id, ho_ten));
-    CREATE TABLE chuyen_de (id INTEGER PRIMARY KEY AUTOINCREMENT, ma TEXT NOT NULL UNIQUE, ten TEXT NOT NULL, linh_vuc TEXT NOT NULL DEFAULT '', ghi_chu TEXT NOT NULL DEFAULT '');
-    CREATE TABLE phan_cong (chuyen_de_id INTEGER NOT NULL REFERENCES chuyen_de(id) ON DELETE CASCADE, can_bo_id INTEGER NOT NULL REFERENCES can_bo(id) ON DELETE CASCADE,
-      vai_tro TEXT NOT NULL CHECK (vai_tro IN ('chu_tri','phoi_hop')), PRIMARY KEY (chuyen_de_id, can_bo_id));
-    INSERT INTO phong_ban (ten) VALUES ('Phòng A');
-    INSERT INTO doi (phong_ban_id, ten) VALUES (1, 'Đội 1');
-    INSERT INTO can_bo (doi_id, ho_ten, chuc_vu) VALUES (1, 'An', 'DT'), (1, 'Bình', 'CB');
-    DELETE FROM can_bo WHERE id = 1; INSERT INTO can_bo (doi_id, ho_ten) VALUES (1, 'Cường');
-    INSERT INTO chuyen_de (ma, ten) VALUES ('CĐ-01', 'Một');
-    INSERT INTO phan_cong VALUES (1, 2, 'chu_tri'), (1, 3, 'phoi_hop');`);
-  o.close();
-  const run = () => {
-    const x = createApp({ DB_PATH: f }), q = (sql) => x.db.prepare(sql).all();
-    const r = {
-      cb: q('SELECT id, ma_cb, doi_id, ho_ten, trang_thai FROM can_bo ORDER BY id'), pc: q('SELECT * FROM phan_cong ORDER BY can_bo_id'),
-      qt: q('SELECT can_bo_id, loai, ngay, den_doi, den_phong, den_chuc_vu FROM qua_trinh_cong_tac ORDER BY id'), fk: q('PRAGMA foreign_key_check'),
-      seq: x.db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'can_bo'").get(), uv: x.db.prepare('PRAGMA user_version').get().user_version,
-      bk: fs.readdirSync(path.join(dir, 'backup'))
-    };
-    x.close();
-    return r;
-  };
-  const m = run();
-  assert.deepEqual(m.cb.map((c) => [c.id, c.ma_cb, c.doi_id, c.ho_ten, c.trang_thai]), [[2, 'CB0002', 1, 'Bình', 'dang_cong_tac'], [3, 'CB0003', 1, 'Cường', 'dang_cong_tac']]);
-  assert.equal(m.pc.length, 2); assert.deepEqual(m.fk, []); assert.equal(m.seq.seq, 3); assert.equal(m.uv, 2);
-  assert.deepEqual(m.qt.map((q) => [q.can_bo_id, q.loai, q.ngay, q.den_doi, q.den_phong, q.den_chuc_vu]), [[2, 'khoi_tao', null, 'Đội 1', 'Phòng A', 'CB'], [3, 'khoi_tao', null, 'Đội 1', 'Phòng A', 'CB']]);
-  assert.equal(m.bk.filter((x) => /^truoc-nang-cap-/.test(x)).length, 1);
-  const m2 = run(); // chạy lại: không nâng cấp lần nữa
-  assert.equal(m2.qt.length, 2); assert.equal(m2.bk.length, 1);
-}
-
-(async () => {
+test('kịch bản API đầy đủ', async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); port = server.address().port;
   // tạo tài khoản như khi khởi động, bắt mật khẩu từ log
   let logged = ''; const orig = console.log; console.log = (s) => { logged += s; };
   ensureUsers(false); console.log = orig;
   const pwA0 = /tên đăng nhập: quantri\s+mật khẩu tạm: (\S+)/.exec(logged)[1], pwK = /tên đăng nhập: khach\s+mật khẩu tạm: (\S+)/.exec(logged)[1];
   step('tạo 2 tài khoản');
-  testMigration();
-  step('nâng cấp DB cũ: cấp mã cán bộ, giữ id và phân công, ghi "bắt đầu theo dõi", có sao lưu, chạy lại không nâng cấp lần nữa');
 
   await bad('apiLogin', /Sai tên/, 'quantri', 'saimatkhau');
   let l = await ok('apiLogin', 'quantri', pwA0); assert.equal(l.mustChange, true);
@@ -313,7 +274,11 @@ function testMigration() {
   const h = await fetch(`http://127.0.0.1:${port}/`); assert.match(h.headers.get('x-robots-tag'), /noindex/); assert.match(h.headers.get('content-security-policy'), /default-src 'self'/);
   assert.equal((await fetch(`http://127.0.0.1:${port}/vendor/xlsx.full.min.js`)).status, 200);
   assert.equal((await fetch(`http://127.0.0.1:${port}/healthz`)).status, 200);
-  step('tiêu đề bảo mật, tệp SheetJS, healthz');
-  console.log('\nTất cả kiểm thử đều qua.');
-  process.exit(0);
-})().catch((e) => { console.error('✗', e); process.exit(1); });
+  const csp = h.headers.get('content-security-policy');
+  assert.match(csp, /script-src 'self';/, 'không cho chạy mã nội tuyến');
+  for (const f of ['/app.css', '/js/core.js', '/js/main.js']) assert.equal((await fetch(`http://127.0.0.1:${port}${f}`)).status, 200, f);
+  for (const f of ['/../server.js', '/%2e%2e/server.js', '/..%2fserver.js', '/vendor/../../server.js', '/../data/phancong.db', '/.gitignore']) {
+    assert.equal((await fetch(`http://127.0.0.1:${port}${f}`)).status, 404, f);
+  }
+  step('tiêu đề bảo mật, tệp tĩnh (chặn ra ngoài public/), healthz');
+});

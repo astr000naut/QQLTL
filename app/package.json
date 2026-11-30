@@ -7,7 +7,8 @@
   "engines": { "node": ">=22.13" },
   "scripts": {
     "start": "node server.js",
-    "test": "node test.js",
+    "test": "node --test",
+    "check": "node scripts/kiem-tra.js",
     "khoi-tao": "node server.js --khoi-tao",
     "reset-admin": "node server.js --reset-admin"
   }

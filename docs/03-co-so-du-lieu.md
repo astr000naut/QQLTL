@@ -3,7 +3,7 @@
 - Hệ quản trị: SQLite qua `node:sqlite` (`DatabaseSync`).
 - Tệp: biến môi trường `DB_PATH`. Bản chạy thật dùng `/var/lib/qltl/phancong.db`; khi chạy thử mặc định là `app/data/phancong.db`.
 - Chế độ: `journal_mode = WAL`, `synchronous = NORMAL`, `foreign_keys = ON`. Vì vậy cạnh tệp `.db` luôn có `-wal` và `-shm`; **không** sao chép riêng tệp `.db` khi dịch vụ đang chạy (xem [06](06-van-hanh.md)).
-- Schema được tạo bằng `CREATE TABLE IF NOT EXISTS` ở đầu `server.js` mỗi lần khởi động; DB của bản cũ được nâng cấp tự động (xem 3.5).
+- Lược đồ được tạo và nâng cấp bằng các bước đánh số trong `app/src/db/migrations.js`. Mỗi lần khởi động, bước nào chưa chạy thì chạy (xem 3.5). Số bước đã chạy lưu ở `PRAGMA user_version`; bản 2.1 là `2`.
 
 ## 3.1. Sơ đồ quan hệ
 
@@ -180,28 +180,36 @@ Nhật ký do hệ thống tự ghi (ví dụ khi nâng cấp dữ liệu) dùng
 
 ## 3.5. Thay đổi schema (migration)
 
-Không dùng công cụ migration riêng. Mỗi lần khởi động, `server.js` chạy `CREATE TABLE IF NOT EXISTS …` rồi gọi `migrate()`. `CREATE TABLE IF NOT EXISTS` **không** thêm cột vào bảng đã có, nên mỗi lần đổi schema phải viết thêm một bước trong `migrate()`. Bước đó cần:
-- tự nhận ra DB cũ (ví dụ bằng `PRAGMA table_info`) để chạy lại nhiều lần vẫn an toàn;
-- sao lưu trước khi sửa;
-- chạy trong một giao dịch.
+Các bước nâng cấp nằm trong mảng `MIGRATIONS` của `app/src/db/migrations.js`. Mỗi bước có số `v` tăng dần. Khi mở DB, `openStore()` gọi `migrate()`, hàm này:
+1. đọc `PRAGMA user_version` (DB mới tinh và DB tạo bởi bản 2.0 đều là `0`);
+2. nếu còn bước chưa chạy **và** DB đã có bảng: sao lưu ra `backup/truoc-nang-cap-<thời gian>.db`, rồi in ra màn hình các bước đã chạy và đường dẫn bản sao lưu;
+3. đặt `PRAGMA foreign_keys = OFF`, rồi chạy từng bước **trong một giao dịch riêng**: `up(db)`, sau đó `PRAGMA foreign_key_check` (có lỗi thì hủy bước), sau đó `PRAGMA user_version = v`;
+4. bật lại `foreign_keys`.
 
-### Nâng cấp 2.0 → 2.1 (mã cán bộ, trạng thái, quá trình công tác)
-Chạy khi bảng `can_bo` chưa có cột `ma_cb`:
-1. Nếu có cán bộ: sao lưu ra `backup/truoc-nang-cap-<thời gian>.db`.
-2. `PRAGMA foreign_keys = OFF`, rồi trong một giao dịch:
-   - tạo `can_bo_moi` theo schema mới;
+DB mới tinh cũng chạy lần lượt từ bước 1. Vì vậy lược đồ hiện hành là kết quả chạy hết các bước, không có định nghĩa bảng nào nằm ngoài `migrations.js`.
+
+| Bước | Nội dung |
+|---|---|
+| 1 | Lược đồ 2.0: `users, phong_ban, doi, can_bo` (bản cũ), `chuyen_de, chuyen_de_doi, phan_cong, log, sessions, meta`, chỉ mục. Mọi lệnh đều `IF NOT EXISTS`, nên DB của bản 2.0 chạy lại bước này không thay đổi gì. |
+| 2 | Bản 2.1: mã cán bộ, trạng thái, quá trình công tác (chi tiết bên dưới). |
+
+### Bước 2: nâng cấp 2.0 → 2.1 (mã cán bộ, trạng thái, quá trình công tác)
+1. Nếu bảng `can_bo` chưa có cột `ma_cb`:
+   - tạo `can_bo_moi` theo lược đồ mới;
    - chép dữ liệu, **giữ nguyên `id`** (nên `phan_cong` không phải đổi); mã cán bộ = `printf('CB%04d', id)`; trạng thái `dang_cong_tac`;
-   - `DROP TABLE can_bo`, rồi đổi tên `can_bo_moi` thành `can_bo`;
-   - kiểm tra `PRAGMA foreign_key_check`; có lỗi thì hủy giao dịch.
-3. Mỗi cán bộ được ghi một dòng `khoi_tao` (không có ngày, ghi chú “Có từ trước khi bổ sung quá trình công tác”), và nhật ký có dòng “Nâng cấp dữ liệu”.
-4. Bật lại `foreign_keys`.
+   - `DROP TABLE can_bo`, rồi đổi tên `can_bo_moi` thành `can_bo`.
 
-Bỏ ràng buộc UNIQUE (`doi_id`, `ho_ten`) cũ là lý do phải dựng lại bảng: SQLite không xóa được ràng buộc bằng `ALTER TABLE`. Kiểm thử `testMigration` trong `test.js` dựng một DB theo schema 2.0, chạy nâng cấp hai lần rồi kiểm tra kết quả.
+   Nếu đã có cột `ma_cb` (DB do mã 2.1 lúc chưa phát hành tạo ra) thì bỏ qua phần này.
+2. Tạo bảng `qua_trinh_cong_tac` và chỉ mục `idx_qt_cb`.
+3. Nếu vừa dựng lại bảng và có cán bộ: mỗi người được ghi một dòng `khoi_tao` (không có ngày, ghi chú “Có từ trước khi bổ sung quá trình công tác”), và nhật ký có dòng “Nâng cấp dữ liệu”.
 
-### Quy trình khi đổi schema lần sau
-1. Thêm bước mới vào `migrate()` theo các nguyên tắc trên.
-2. Thêm kiểm thử với DB theo schema cũ.
-3. Thử trên bản sao DB thật trước (xem [06](06-van-hanh.md#64-cập-nhật-mã-nguồn-triển-khai-bản-mới)).
-4. Cập nhật tài liệu này.
+Lý do phải dựng lại bảng là bỏ ràng buộc UNIQUE (`doi_id`, `ho_ten`) cũ: SQLite không xóa được ràng buộc bằng `ALTER TABLE`. Kiểm thử ở `test/nang-cap.test.js`: dựng một DB theo lược đồ 2.0, chạy nâng cấp hai lần rồi kiểm tra kết quả; ngoài ra kiểm tra DB mới tinh.
+
+### Quy trình khi đổi lược đồ lần sau
+1. **Thêm** một phần tử `{ v: 3, ten, up(db, { now }) { … } }` vào cuối `MIGRATIONS`. Không sửa bước đã phát hành, vì DB thật đã chạy nó rồi.
+2. Bước phải tự chứa: chỉ dùng SQL và hằng số trong `migrations.js`, không gọi hàm nghiệp vụ (vì các hàm đó còn thay đổi về sau). Muốn thêm cột thì dùng `ALTER TABLE … ADD COLUMN`. Muốn đổi ràng buộc thì dựng lại bảng như bước 2.
+3. Thêm kiểm thử vào `test/nang-cap.test.js` với DB ở bước trước.
+4. Thử trên bản sao DB thật trước (xem [06](06-van-hanh.md#64-cập-nhật-mã-nguồn-triển-khai-bản-mới)).
+5. Cập nhật mục 3.2–3.4 và bảng các bước ở trên.
 
 Lịch sử: bản 1.x (“Theo dõi hồ sơ”) dùng tệp `qltl.db` với mô hình hồ sơ. Bản 2.0 dùng **tệp mới** `phancong.db` thay vì migrate. Tệp cũ hiện không còn trên máy chủ.

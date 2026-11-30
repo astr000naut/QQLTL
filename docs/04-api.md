@@ -95,13 +95,16 @@ Tất cả chạy trong một giao dịch, kiểm tra `ver`, ghi nhật ký và 
 | Phương thức | Đường dẫn | Nội dung |
 |---|---|---|
 | GET | `/`, `/index.html` | Giao diện |
+| GET | `/app.css`, `/js/*.js` | CSS, JS của giao diện (luôn tải mới) |
 | GET | `/vendor/xlsx.full.min.js` | SheetJS (cache 1 ngày) |
+
+Chỉ phục vụ tệp trong `public/` có đuôi `.html .js .css .svg .png .ico`; đường dẫn ra ngoài thư mục hoặc tới tệp ẩn trả 404.
 | GET | `/healthz` | `{"ok":true}` để kiểm tra dịch vụ còn sống |
 
 ## 4.7. Thêm một API mới
 
-1. Thêm hàm `apiTenMoi(ctx, token, …)` vào đối tượng `API` trong `server.js`. Tham số đầu luôn là `ctx` (`{ip}`), do máy chủ truyền vào.
-2. Gọi `auth(token, A)` nếu chỉ dành cho quản trị. Với thao tác ghi: bọc trong `tx()`, gọi `checkVer(ver)`, ghi nhật ký bằng `log_()` và trả `ver: bump()`.
+1. Thêm hàm `apiTenMoi(ctx, token, …)` vào tệp nhóm phù hợp trong `app/src/api/`. Nếu là nhóm mới, tạo tệp mới theo mẫu `module.exports = ({ db, tx, auth, … }) => ({ apiTenMoi(ctx, token) { … } })` và thêm vào `GROUPS` trong `src/api/index.js`. Tham số đầu luôn là `ctx` (`{ip}`), do máy chủ truyền vào. Hai nhóm trùng tên hàm thì máy chủ báo lỗi ngay khi khởi động.
+2. Gọi `auth(token, ADMIN_ONLY)` nếu chỉ dành cho quản trị. Với thao tác ghi: bọc trong `tx()`, gọi `checkVer(ver)`, ghi nhật ký bằng `log_()` và trả `ver: bump()`.
 3. Báo lỗi cho người dùng bằng `fail('…')`. Ngoại lệ khác sẽ trả về thông báo chung “Có lỗi phía máy chủ” và được in ra log của dịch vụ.
 4. Gọi từ giao diện bằng `api('apiTenMoi', token, …)`.
 5. Thêm kiểm thử, cập nhật tài liệu này.

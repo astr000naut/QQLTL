@@ -8,7 +8,7 @@ Ghi lại *vì sao* hệ thống được làm như hiện tại, để người
 - **Hệ quả:** không cần `npm install`, không lo lỗ hổng từ thư viện phụ thuộc; triển khai chỉ là chép tệp. Đổi lại phải tự viết định tuyến và xác thực, và cần Node ≥ 22.13.
 
 ## QĐ-02. Chuyển từ Google Apps Script (bản 1.x) sang máy chủ riêng
-- **Bối cảnh:** bản đầu “Theo dõi hồ sơ” chạy trên Google Sheets + Apps Script (các tệp `Code.gs`, `Index.html` ở thư mục gốc).
+- **Bối cảnh:** bản đầu “Theo dõi hồ sơ” chạy trên Google Sheets + Apps Script (các tệp `Code.gs`, `Index.html`, nay ở `legacy/`).
 - **Quyết định:** viết lại thành ứng dụng Node + SQLite chạy trên máy chủ của đơn vị (commit `9da3d46`), sau đó đổi hẳn nghiệp vụ sang phân công chuyên đề (commit `8de0365`).
 - **Hệ quả:** dữ liệu do đơn vị tự giữ, không phụ thuộc tài khoản Google. Các tệp Apps Script chỉ còn để tham khảo.
 
@@ -71,3 +71,25 @@ Ghi lại *vì sao* hệ thống được làm như hiện tại, để người
 ## QĐ-12. Ngày hiệu lực không được sau hôm nay (bản 2.1)
 - **Quyết định:** thay đổi có hiệu lực ngay khi lưu, nên ngày hiệu lực ≤ hôm nay và ≥ ngày của lần thay đổi gần nhất.
 - **Hệ quả:** trạng thái hiện tại luôn khớp với dòng lịch sử mới nhất, không cần tác vụ chạy nền để áp dụng quyết định đến hạn. Đổi lại, quyết định ban hành trước phải chờ đến ngày hiệu lực mới ghi (mục 16 ở [09](09-ton-dong.md)).
+
+## QĐ-13. Chia mã thành module nhưng không thêm bước build hay thư viện (bản 2.1)
+- **Bối cảnh:** `server.js` (56 KB) và `index.html` (104 KB) chứa toàn bộ mã nên khó đọc, khó review và dễ xung đột khi hai người cùng sửa.
+- **Quyết định:**
+  - Máy chủ chia thành module CommonJS trong `app/src/`, lắp ráp bằng `createApp()` (xem [02 §2.2](02-kien-truc.md#22-cấu-trúc-thư-mục-app)).
+  - Giao diện chia thành `index.html`, `app.css` và 7 script thường trong `public/js/`.
+  - Không dùng ES module ở giao diện: các tệp dùng chung phạm vi toàn cục như trước, nên việc tách chỉ là dời mã, không phải viết lại.
+- **Hệ quả:**
+  - Vẫn chép thẳng lên máy chủ, không cần `npm install` hay bundler. Triển khai phải chép thêm `src/` (xem [06 §6.4](06-van-hanh.md#64-cập-nhật-mã-nguồn-triển-khai-bản-mới)).
+  - Biến toàn cục ở giao diện vẫn còn. Nếu giao diện lớn thêm nhiều, có thể chuyển sang ES module (trình duyệt hỗ trợ sẵn, cũng không cần build).
+  - Không dùng ESLint/Prettier vì máy chủ không có npm và mạng. Thay vào đó có `scripts/kiem-tra.js` kiểm tra cú pháp, `'use strict'` và cảnh báo dòng quá dài. Nếu sau này có môi trường phát triển có npm, có thể thêm hai công cụ này vào `devDependencies` mà không ảnh hưởng bản chạy thật.
+
+## QĐ-14. Nâng cấp lược đồ theo bước đánh số, lưu ở `PRAGMA user_version` (bản 2.1)
+- **Bối cảnh:** bước nâng cấp đầu tiên nhận ra DB cũ bằng cách xem bảng đã có cột `ma_cb` chưa. Cách này không dùng lại được cho các lần sau.
+- **Quyết định:** danh sách bước `MIGRATIONS` trong `src/db/migrations.js`, số bước đã chạy lưu ở `user_version`. DB mới tinh cũng chạy từ bước 1. Bước 1 là lược đồ 2.0, viết hoàn toàn bằng `IF NOT EXISTS` nên DB 2.0 (có `user_version = 0`) chạy lại an toàn.
+- **Hệ quả:** chỉ có một nơi định nghĩa lược đồ. Bước đã phát hành không được sửa, và mỗi bước phải tự chứa (không gọi hàm nghiệp vụ).
+
+## QĐ-15. Không có mã chạy nội tuyến ở giao diện (bản 2.1)
+- **Bối cảnh:** `onclick="…"` trong HTML buộc CSP phải cho phép `'unsafe-inline'`. Khi đó, chỉ cần quên `esc()` ở một chỗ là kẻ tấn công chạy được mã.
+- **Quyết định:** nút bấm dùng `data-act` / `data-args` và một bộ bắt sự kiện chung, chỉ gọi các hàm trong danh sách `ACTIONS`. CSP đổi thành `script-src 'self'`.
+- **Hệ quả:** thêm nút mới phải thêm tên hàm vào `ACTIONS` (có kiểm thử bắt lỗi khi quên). `style-src` vẫn cho phép `'unsafe-inline'` vì giao diện dùng thuộc tính `style`.
+

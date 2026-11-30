@@ -13,6 +13,15 @@ Ghi mới nhất lên đầu. Mỗi mục gồm ngày, commit và các thay đ�
 - **Nâng cấp dữ liệu tự động** khi khởi động: cấp mã `CB0001`… theo id, ghi “Bắt đầu theo dõi”, sao lưu `truoc-nang-cap-*.db` trước khi nâng cấp.
 - API: `apiLuuCanBo` bỏ tham số `cheDo`, chỉ sửa mã và họ tên. Thêm `apiDieuChuyenCanBo`, `apiChuyenDiCanBo`, `apiSuaQuaTrinh`, `apiXoaQuaTrinh`. `apiTaiDuLieu` trả thêm `cb[].ma`, `cb[].tt`, `qt`.
 
+### Tái cấu trúc mã nguồn (không đổi chức năng)
+- Máy chủ chia thành module trong `app/src/` (cấu hình, CSDL, xác thực, quá trình công tác, nhập Excel, API theo nhóm, HTTP). `server.js` chỉ còn là điểm khởi động; `createApp()` không có tác dụng phụ khi `require`.
+- Nâng cấp lược đồ theo bước đánh số, lưu ở `PRAGMA user_version` (`src/db/migrations.js`).
+- Giao diện tách thành `index.html`, `app.css` và `public/js/*.js`. Bỏ `onclick` trong HTML, CSP đổi thành `script-src 'self'`.
+- Máy chủ phục vụ mọi tệp tĩnh trong `public/`, chặn đường dẫn ra ngoài thư mục.
+- Kiểm thử chuyển sang `node:test` trong `app/test/`: thêm kiểm thử đơn vị, kiểm thử giao diện với DOM giả. Thêm `scripts/kiem-tra.js`, `.editorconfig`, mẫu GitHub Actions (`docs/mau/`, chưa bật).
+- Tệp Apps Script cũ chuyển vào `legacy/`.
+- **Triển khai:** phải chép thêm thư mục `src/` (xem [06 §6.4](06-van-hanh.md#64-cập-nhật-mã-nguồn-triển-khai-bản-mới)).
+
 ### Tài liệu
 - Bổ sung bộ tài liệu dự án trong `docs/` và `README.md` ở thư mục gốc.
 
