@@ -93,3 +93,12 @@ Ghi lại *vì sao* hệ thống được làm như hiện tại, để người
 - **Quyết định:** nút bấm dùng `data-act` / `data-args` và một bộ bắt sự kiện chung, chỉ gọi các hàm trong danh sách `ACTIONS`. CSP đổi thành `script-src 'self'`.
 - **Hệ quả:** thêm nút mới phải thêm tên hàm vào `ACTIONS` (có kiểm thử bắt lỗi khi quên). `style-src` vẫn cho phép `'unsafe-inline'` vì giao diện dùng thuộc tính `style`.
 
+## QĐ-16. Bảng màu theo nhận diện Công an nhân dân, không dùng công an hiệu (bản 2.2)
+- **Bối cảnh:** đơn vị muốn giao diện mang màu sắc của ngành (trắng, đỏ, xanh ô liu, vàng) nhưng vẫn dễ nhìn khi tra cứu lâu.
+- **Quyết định:** nền trắng ngà, chữ không đen tuyền; đỏ chỉ dùng cho mảng nhận diện (thanh tiêu đề, tên trang, phòng), xanh ô liu cho thao tác, vàng cho điểm nhấn và chức vụ lãnh đạo. Màu cảnh báo là cam gạch để không lẫn với đỏ nhận diện, và luôn có chữ đi kèm. Không đưa công an hiệu vào giao diện (việc sử dụng có quy định riêng).
+- **Hệ quả:** mọi mã màu nằm trong `:root`, có kiểm thử. Mọi cặp chữ/nền đã kiểm tra tương phản WCAG AA (≥ 4.5:1).
+
+## QĐ-17. Sơ đồ tổ chức vẽ bằng HTML/CSS, không dùng thư viện (bản 2.2)
+- **Bối cảnh:** cần sơ đồ dạng cây hiện đến từng cán bộ, kể cả khi đội rất đông.
+- **Quyết định:** cấp phòng xếp ngang (đường nối bằng CSS), đội xếp dọc trong cột phòng, cán bộ xếp lưới tự giãn trong thẻ đội. Không dùng thư viện vẽ đồ thị (máy chủ không có npm, CSP chỉ cho script cùng nguồn). Dữ liệu lấy từ `apiTaiDuLieu` sẵn có.
+- **Hệ quả:** không đổi máy chủ. Nhiều phòng thì cuộn ngang trong khung sơ đồ; màn hình hẹp tự chuyển thành cây dọc.

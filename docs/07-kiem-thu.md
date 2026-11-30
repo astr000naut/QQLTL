@@ -18,7 +18,7 @@ node scripts/kiem-tra.js     # hoặc: npm run check — cú pháp, 'use strict'
 | `test/don-vi.test.js` | Đơn vị | Hàm thuần: `norm`, `suggest`, mã cán bộ, đọc chức vụ / vai trò / trạng thái, `parseImport` (file hợp lệ, các lỗi chính) |
 | `test/nang-cap.test.js` | Nâng cấp CSDL | DB 2.0 → mới nhất: cấp mã theo id, giữ id và phân công, ghi “Bắt đầu theo dõi”, có sao lưu, chạy lần hai không nâng cấp lại; DB mới tinh không sao lưu | 
 | `test/api.test.js` | Tích hợp qua HTTP | Kịch bản dài, **chạy tuần tự** (bước sau dùng dữ liệu của bước trước), xem bảng dưới |
-| `test/giao-dien.test.js` | Giao diện | Chạy các tệp `public/js/` trong Node với DOM giả: vẽ mọi trang, mở mọi hộp thoại, xuất Excel rồi nhập lại; mọi nút `data-act` đều trỏ tới hàm có thật và có trong `ACTIONS`; `index.html` không có mã nội tuyến |
+| `test/giao-dien.test.js` | Giao diện | Chạy các tệp `public/js/` trong Node với DOM giả: vẽ mọi trang (kể cả sơ đồ tổ chức: đủ phòng, đội, cán bộ, không gồm người đã chuyển đi), mở mọi hộp thoại, xuất Excel rồi nhập lại; mọi nút `data-act` đều trỏ tới hàm có thật và có trong `ACTIONS`; `index.html` không có mã nội tuyến; `app.css` chỉ có mã màu trong `:root` |
 
 Các bước của `test/api.test.js` (mỗi bước in một dòng `✓`):
 
@@ -60,6 +60,7 @@ Chạy cục bộ: `cd app && PORT=3999 DB_PATH=/tmp/thu.db node server.js`, r�
 - [ ] Mở hai tab cùng sửa một mục → tab thứ hai nhận thông báo “Dữ liệu vừa được thay đổi…”
 - [ ] Xuất Excel toàn bộ rồi nhập lại → số lượng không đổi, không có cảnh báo “thay đổi” hay “không có trong file”, quá trình công tác còn nguyên
 - [ ] Xem bản in (Ctrl+P) và giao diện điện thoại (DevTools, chiều rộng 375 px)
+- [ ] Sơ đồ tổ chức: đủ phòng, đội, cán bộ; bấm thử chế độ Gọn, nút từng phòng, ô tìm (tô sáng), “chỉ làm nổi điểm cần chú ý”; thu nhỏ cửa sổ thì thành cây dọc; Ctrl+P ra khổ A4 ngang
 - [ ] Tài khoản `khach` không thấy menu Quản trị; gõ thẳng `#nhap-du-lieu` thì báo không có quyền
 
 ## 7.3. Viết thêm kiểm thử

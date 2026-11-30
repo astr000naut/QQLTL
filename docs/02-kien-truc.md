@@ -99,7 +99,8 @@ Xem chi tiết ở [05](05-nhap-xuat-excel.md). Tóm tắt: trình duyệt đọ
 | `#doi-mat-khau` | Bắt buộc đổi mật khẩu | Quản trị lần đầu |
 | `#tong-quan` (mặc định) | Tra cứu | Mọi tài khoản |
 | `#chuyen-de` | Danh mục chuyên đề có lọc | Mọi tài khoản |
-| `#co-cau` (bí danh `#so-do`) | Cơ cấu tổ chức | Mọi tài khoản |
+| `#co-cau` | Cơ cấu tổ chức | Mọi tài khoản |
+| `#so-do` | Sơ đồ tổ chức (cây) | Mọi tài khoản |
 | `#cd-<id>`, `#cb-<id>`, `#doi-<id>`, `#pb-<id>` | Phiếu chuyên đề / cán bộ / đội / phòng | Mọi tài khoản |
 | `#nhap-du-lieu` (bí danh `#nhap-excel`) | Nhập dữ liệu từ Excel | Quản trị |
 | `#nhat-ky` | Nhật ký hệ thống | Quản trị |
@@ -116,6 +117,7 @@ Các tệp trong `public/js/` là script thường (không phải ES module), d�
 | `ui.js` | Mảnh HTML dùng chung, `act()`, `actions()`, tìm kiếm |
 | `excel.js` | Tải file mẫu, xuất toàn bộ, xuất danh sách |
 | `views.js` | Các trang `V['<hash>']` |
+| `so-do.js` | Trang sơ đồ tổ chức dạng cây: `V['so-do']`, `sdTree()`, `bindSoDo()` (lọc phòng, chế độ Gọn, tô sáng khi tìm) |
 | `router.js` | `route()`, `bindView()`, sự kiện toàn trang, danh sách `ACTIONS` |
 | `modals.js` | `openModal`, `confirmBox`, kiểm tra thay đổi chưa lưu; biểu mẫu `editCd/editCb/editDoi/editPb`, `moveCb` (điều chuyển / tiếp nhận lại), `leaveCb` (chuyển khỏi đơn vị), `editQt` (sửa dòng quá trình công tác) |
 | `main.js` | `boot()` và khởi động |
@@ -128,6 +130,7 @@ Trạng thái cán bộ trên trình duyệt có hai mảng: `CB` chỉ gồm ng
 - Mọi chuỗi từ dữ liệu đều qua `esc()` trước khi chèn HTML.
 - Tìm kiếm dùng `norm()` giống máy chủ (bỏ dấu, `đ → d`).
 - CSS có `@media print` cho bản in và giao diện thẻ cho màn hình hẹp.
+- **Màu chỉ khai báo trong `:root` của `app.css`**, phần còn lại dùng `var(--…)` (kiểm thử bắt lỗi). Vai trò: `--brand` đỏ (thanh tiêu đề, tên trang, phòng), `--gold` vàng (viền, điểm nhấn), `--primary` xanh ô liu (nút, liên kết, mục đang chọn), `--lead` (đội trưởng, chủ trì), `--warn` cam gạch (lỗi, xóa, cảnh báo, luôn kèm chữ). Xem [QĐ-16](08-quyet-dinh-thiet-ke.md).
 
 ## 2.5. Bảo mật
 
