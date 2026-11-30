@@ -16,6 +16,7 @@ node scripts/kiem-tra.js     # hoặc: npm run check — cú pháp, 'use strict'
 | Tệp | Loại | Nội dung |
 |---|---|---|
 | `test/don-vi.test.js` | Đơn vị | Hàm thuần: `norm`, `suggest`, mã cán bộ, đọc chức vụ / vai trò / trạng thái, `parseImport` (file hợp lệ, các lỗi chính) |
+| `test/combo.test.js` | Đơn vị (DOM giả) | Ô chọn có tìm kiếm: ≤ 10 lựa chọn giữ nguyên, > 10 có ô tìm; tìm không dấu theo tên, mã, nơi công tác, chức danh; chọn bằng phím mũi tên / Enter phát `change`; Esc đóng |
 | `test/nang-cap.test.js` | Nâng cấp CSDL | DB 2.0 → mới nhất: cấp mã theo id, giữ id và phân công (ngày bắt đầu để trống, có bảng lịch sử phân công), ghi “Bắt đầu theo dõi”, có sao lưu, chạy lần hai không nâng cấp lại; DB mới tinh không sao lưu | 
 | `test/api.test.js` | Tích hợp qua HTTP | Kịch bản dài, **chạy tuần tự** (bước sau dùng dữ liệu của bước trước), xem bảng dưới |
 | `test/giao-dien.test.js` | Giao diện | Chạy các tệp `public/js/` trong Node với DOM giả: vẽ mọi trang (kể cả sơ đồ tổ chức: đủ phòng, đội, cán bộ, không gồm người đã chuyển đi; mục “Đã từng phụ trách”, “Cán bộ từng phụ trách”; danh sách cán bộ chưa phân công ở trang chủ), mở mọi hộp thoại (kể cả phân công chuyên đề sau điều chuyển), xuất Excel rồi nhập lại; mọi nút `data-act` đều trỏ tới hàm có thật và có trong `ACTIONS`; `index.html` không có mã nội tuyến; `app.css` chỉ có mã màu trong `:root`; không có cột lưới / bề rộng tối thiểu cố định làm tràn màn hình 320 px, menu thả xuống thành bảng chọn ở đáy màn hình điện thoại |

@@ -4,6 +4,10 @@ Ghi mới nhất lên đầu. Mỗi mục gồm ngày, commit và các thay đ�
 
 ## [Chưa phát hành]
 
+### 2.4.1: Ô chọn có tìm kiếm
+- **Mọi ô chọn có hơn 10 lựa chọn** (cán bộ, phòng, đội, đơn vị chủ trì / phối hợp, nơi công tác, bộ lọc trang Chuyên đề…) có ô tìm: gõ vài chữ không cần dấu, không cần đúng thứ tự (ví dụ `hung doi truong`); dùng phím ↑ ↓ và Enter để chọn, Esc để đóng. Ô ít lựa chọn vẫn là ô chọn bình thường.
+- **Tìm cán bộ** theo họ tên, mã cán bộ, nơi công tác, chức danh đang giữ (kể cả kiêm nhiệm): ở hộp thoại *Giao chức danh* và ô thêm cán bộ chủ trì / phối hợp của chuyên đề.
+
 ### 2.4.0: Cán bộ trực thuộc phòng, lãnh đạo phòng, chức danh và kiêm nhiệm, chuyên đề của phòng
 - **Cán bộ trực thuộc phòng:** nơi công tác của cán bộ là một đội, hoặc trực tiếp một phòng (không ở đội nào). Trang phòng, Cơ cấu tổ chức, Sơ đồ tổ chức có nhóm *Cán bộ trực thuộc phòng*.
 - **Danh mục chức danh** (Quản trị › *Danh mục chức danh*): thêm, sửa, xóa chức danh cấp phòng / cấp đội, đánh dấu cấp trưởng. Mặc định: Trưởng phòng, Phó Trưởng phòng, Phụ trách; Đội trưởng, Đội phó, Phụ trách.

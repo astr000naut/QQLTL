@@ -63,8 +63,8 @@ function editCd(id, preset){
     <div class="field"><label for="e_ten">Tên chuyên đề <span class="req">*</span></label><input id="e_ten" value="${esc(c.ten)}"></div>
     <div class="two"><div class="field"><label for="e_chu">Đơn vị chủ trì <span class="req">*</span></label><select id="e_chu"><option value="">— Chọn phòng hoặc đội —</option>${unitOptions(st.chu,[],' (cấp phòng)')}</select></div>
     <div class="field"><label for="e_phoiSel">Đơn vị phối hợp</label><div class="chipsel" id="e_phoi"></div><select id="e_phoiSel" data-nosnap="1"></select></div></div>
-    <div class="field"><span class="flabel">Cán bộ chủ trì</span>${pickerHtml('lead','Nhập tên cán bộ chủ trì cần thêm…')}</div>
-    <div class="field"><span class="flabel">Cán bộ phối hợp</span>${pickerHtml('co','Nhập tên cán bộ phối hợp cần thêm…')}</div>
+    <div class="field"><span class="flabel">Cán bộ chủ trì</span>${pickerHtml('lead','Tìm cán bộ chủ trì theo tên, mã, đơn vị, chức danh…')}</div>
+    <div class="field"><span class="flabel">Cán bộ phối hợp</span>${pickerHtml('co','Tìm cán bộ phối hợp theo tên, mã, đơn vị, chức danh…')}</div>
     <div class="field"><label for="e_mt">Ghi chú</label><textarea id="e_mt" rows="2">${esc(c.mota)}</textarea></div>`,
     snap:()=>JSON.stringify(st),
     onSave:async()=>{
@@ -99,10 +99,10 @@ function editCd(id, preset){
   const drawPick=k=>{
     const q=$('#e_'+k+'q'), box=$('#e_'+k+'p'), qs=norm(q.value.trim());
     if(document.activeElement!==q&&!qs){box.hidden=true;return}
-    const avail=CB.filter(x=>!st.lead.includes(x.id)&&!st.co.includes(x.id)&&(!qs||norm(x.ten+' '+x.ma).includes(qs)));
+    const avail=CB.filter(x=>!st.lead.includes(x.id)&&!st.co.includes(x.id)&&(!qs||qs.split(/\s+/).every(w=>norm(cbKey(x)).includes(w))));
     const ds=dvs(), inT=avail.filter(x=>ds.length&&inUnits(x,ds)), outT=avail.filter(x=>!(ds.length&&inUnits(x,ds)));
     const opt=x=>`<button type="button" class="opt" data-add="${x.id}"><span>${esc(x.ten)} <span class="mcb">${esc(x.ma)}</span></span><span class="muted sm">${cvDoi(x)}</span></button>`;
-    box.innerHTML=(inT.length?`<div class="grp">Thuộc đơn vị phụ trách chuyên đề</div>${inT.map(opt).join('')}`:'')+(outT.length?`<div class="grp">Đơn vị khác</div>${outT.slice(0,qs?60:10).map(opt).join('')}${!qs&&outT.length>10?'<div class="opt muted sm">Nhập tên để tìm thêm cán bộ ở đơn vị khác…</div>':''}`:'')||'<div class="opt muted">Không tìm thấy cán bộ phù hợp.</div>';
+    box.innerHTML=(inT.length?`<div class="grp">Thuộc đơn vị phụ trách chuyên đề</div>${inT.map(opt).join('')}`:'')+(outT.length?`<div class="grp">Đơn vị khác</div>${outT.slice(0,qs?60:10).map(opt).join('')}${!qs&&outT.length>10?'<div class="opt muted sm">Gõ tên, mã hoặc đơn vị để tìm thêm cán bộ ở đơn vị khác…</div>':''}`:'')||'<div class="opt muted">Không tìm thấy cán bộ phù hợp.</div>';
     box.hidden=false;
     box.querySelectorAll('[data-add]').forEach(b=>b.onmousedown=e=>{e.preventDefault();st[k].push(+b.dataset.add);q.value='';draw();q.focus()});
   };
@@ -199,7 +199,7 @@ function giaoCd(id, preset){
   const c=id?cb(id):null; if(id&&(!c||isGone(c))) return;
   const key=preset||(c?unitOf(c):'');
   const cbOpts=()=>PB.map(p=>{const ks=['p'+p.id,...doiOfPb(p.id).map(d=>'d'+d.id)];const list=ks.flatMap(k=>k[0]==='p'?cbOfPb(p.id):cbOfDoi(+k.slice(1)));
-    return list.length?`<optgroup label="${esc(p.ten)}">${list.map(x=>`<option value="${x.id}">${esc(x.ten)} (${esc(x.ma)}) – ${esc(noiName(x))}</option>`).join('')}</optgroup>`:''}).join('');
+    return list.length?`<optgroup label="${esc(p.ten)}">${list.map(x=>`<option value="${x.id}" data-s="${esc(cbKey(x))}">${esc(x.ten)} (${esc(x.ma)}) – ${esc(noiName(x))}</option>`).join('')}</optgroup>`:''}).join('');
   openModal({title:c?`Giao chức danh: ${esc(c.ten)}`:`Giao chức danh${key?' – '+esc(uName(key)):''}`, saveLabel:'Giao chức danh', body:`
     ${c?`<div class="notice info">${cvDoi(c)}</div>`:`<div class="field"><label for="g_cb">Cán bộ <span class="req">*</span></label><select id="g_cb"><option value="">— Chọn cán bộ —</option>${cbOpts()}</select>
       <span class="help">Có thể chọn cán bộ ở đơn vị khác (kiêm nhiệm).</span></div>`}

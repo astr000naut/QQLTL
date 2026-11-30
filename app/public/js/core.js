@@ -59,6 +59,8 @@ const noiName = c=>uName(unitOf(c));
 const chd = id=>CHD.find(x=>x.id===id);
 const chdName = k=>(chd(k.chd)||{}).ten||'';
 const knOf = id=>KN.filter(k=>k.cb===id);
+// từ khóa tìm cán bộ: họ tên, mã, nơi công tác, chức danh đang giữ (cả kiêm nhiệm)
+const cbKey = x=>[x.ten,x.ma,noiName(x),...knOf(x.id).map(k=>chdName(k)+' '+uName(k.dv))].join(' ');
 const knAt = key=>KN.filter(k=>k.dv===key);
 const headsAt = key=>knAt(key).filter(k=>(chd(k.chd)||{}).tr);
 const rolesAt = (id,key)=>KN.filter(k=>k.cb===id&&k.dv===key).map(chdName);
