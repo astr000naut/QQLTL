@@ -3,6 +3,17 @@
 Ghi mới nhất lên đầu. Mỗi mục gồm ngày, commit và các thay đổi người dùng nhìn thấy.
 
 ## [Chưa phát hành]
+
+### 2.1.0: Mã cán bộ, quá trình công tác, cán bộ chuyển khỏi đơn vị
+- **Mã cán bộ** duy nhất cho từng người; họ tên được trùng, kể cả trong cùng đội. Tìm kiếm, cơ cấu tổ chức, ô chọn cán bộ đều hiện và tìm được theo mã.
+- **Quá trình công tác**: ghi tiếp nhận, điều chuyển, thay đổi chức vụ, chuyển khỏi đơn vị, kèm ngày hiệu lực, số quyết định, lý do, ghi chú. Hiện trên trang cán bộ; trang đội có mục “Biến động cán bộ của đội”. Sửa / xóa được từng dòng.
+- Tách chức năng trên trang cán bộ: *Sửa thông tin* (mã, họ tên), *Điều chuyển, thay đổi chức vụ*, *Chuyển khỏi đơn vị*, *Tiếp nhận trở lại*.
+- **Cán bộ chuyển khỏi đơn vị** được giữ hồ sơ (danh sách riêng ở cuối trang Cơ cấu tổ chức), bị gỡ khỏi mọi chuyên đề, có báo trước chuyên đề nào sẽ mất người chủ trì.
+- Excel: sheet Cán bộ thêm cột *Mã cán bộ*, *Trạng thái*; sheet Phân công thêm cột *Mã cán bộ*. File theo mẫu cũ vẫn nhập được. Nhập lại giữ quá trình công tác theo mã và tự ghi các thay đổi. File xuất toàn bộ có thêm sheet *Quá trình công tác*.
+- **Nâng cấp dữ liệu tự động** khi khởi động: cấp mã `CB0001`… theo id, ghi “Bắt đầu theo dõi”, sao lưu `truoc-nang-cap-*.db` trước khi nâng cấp.
+- API: `apiLuuCanBo` bỏ tham số `cheDo`, chỉ sửa mã và họ tên. Thêm `apiDieuChuyenCanBo`, `apiChuyenDiCanBo`, `apiSuaQuaTrinh`, `apiXoaQuaTrinh`. `apiTaiDuLieu` trả thêm `cb[].ma`, `cb[].tt`, `qt`.
+
+### Tài liệu
 - Bổ sung bộ tài liệu dự án trong `docs/` và `README.md` ở thư mục gốc.
 
 ## 2.0.0 (29/11/2026): Phân công chuyên đề

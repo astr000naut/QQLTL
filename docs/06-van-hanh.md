@@ -68,6 +68,21 @@ journalctl -u qltl -n 30 --no-pager
 ```
 Mở trang web, đăng nhập và kiểm tra nhanh vài trang. Nếu có lỗi, chép lại thư mục `ma-truoc-$STAMP` vào `/opt/qltl` rồi khởi động lại dịch vụ.
 
+**Bản mới có thay đổi schema** (ví dụ 2.0 → 2.1): dữ liệu được nâng cấp tự động khi dịch vụ khởi động lại. Thứ tự làm:
+1. Thử trước trên bản sao DB thật. Lệnh dưới đây in số cán bộ, phân công, số dòng quá trình công tác và kết quả kiểm tra toàn vẹn, rồi xóa bản sao:
+   ```bash
+   T=$(mktemp -d) && sudo chown qltl "$T"
+   sudo -u qltl node -e "new (require('node:sqlite').DatabaseSync)('/var/lib/qltl/phancong.db',{readOnly:true}).exec(\"VACUUM INTO '$T/p.db'\")"
+   cd /root/QQLTL/app && DB_PATH=$T/p.db node -e "const {db}=require('./server.js');const c=t=>db.prepare('SELECT COUNT(*) n FROM '+t).get().n;console.log(c('can_bo'),c('phan_cong'),c('qua_trinh_cong_tac'),db.prepare('PRAGMA integrity_check').get())"
+   rm -rf "$T"
+   ```
+   Số cán bộ và số phân công phải bằng số trước khi nâng cấp.
+2. Tải bản sao lưu dữ liệu từ giao diện.
+3. Triển khai như trên.
+4. Đọc `journalctl -u qltl -n 30`: phải có dòng “Đã nâng cấp dữ liệu…”. Bản sao lưu tự động nằm ở `/var/lib/qltl/backup/truoc-nang-cap-*.db`.
+
+Nếu phải quay về mã cũ sau khi đã nâng cấp: mã cũ không làm việc đúng với DB mới (ví dụ không thêm được cán bộ vì thiếu mã). Khi đó phải khôi phục cả `truoc-nang-cap-*.db` (theo 6.3) cùng với mã cũ. Mọi thay đổi sau khi nâng cấp sẽ mất.
+
 Kiểm tra bản đang chạy có khớp git không: `diff -r /root/QQLTL/app/public /opt/qltl/public && diff /root/QQLTL/app/server.js /opt/qltl/server.js`.
 
 ## 6.5. Việc quản trị thường gặp

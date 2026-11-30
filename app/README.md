@@ -22,12 +22,12 @@ Tải file mẫu trong trang **Nhập Excel** (4 sheet):
 | Sheet | Cột |
 |---|---|
 | Cơ cấu | Phòng · Viết tắt · Đội |
-| Cán bộ | Họ tên · Chức vụ (Đội trưởng / Đội phó / Cán bộ) · Đội |
+| Cán bộ | Họ tên · Chức vụ (Đội trưởng / Đội phó / Cán bộ) · Đội · Mã cán bộ (trống thì tự cấp) · Trạng thái (trống = đang công tác; “Đã chuyển đi”) |
 | Chuyên đề | Mã · Tên · Lĩnh vực · Đội phụ trách (nhiều đội cách nhau bằng `;`, đội đầu là đội chủ quản) · Ghi chú |
-| Phân công | Mã chuyên đề · Họ tên · Đội (chỉ cần khi trùng tên) · Vai trò (Chủ trì / Phối hợp) |
+| Phân công | Mã chuyên đề · Họ tên · Đội (chỉ cần khi trùng tên) · Vai trò (Chủ trì / Phối hợp) · Mã cán bộ (nếu ghi thì xác định theo mã) |
 
 Hệ thống kiểm tra cả file trước (không đụng dữ liệu), báo lỗi theo từng dòng kèm gợi ý tên gần đúng, và chỉ cho ghi khi hết lỗi. Khi ghi, dữ liệu hiện tại bị **thay thế hoàn toàn**; một bản sao lưu được tự lưu vào `data/backup/` (giữ 10 bản gần nhất).
-Tên đội phải khác nhau giữa các phòng. Muốn cập nhật hàng loạt: **Xuất dữ liệu hiện có** → sửa trong Excel → nhập lại.
+Quá trình công tác của cán bộ được giữ theo **mã cán bộ** khi nhập lại. Tên đội phải khác nhau giữa các phòng. Muốn cập nhật hàng loạt: **Xuất dữ liệu hiện có** → sửa trong Excel → nhập lại.
 
 ## Cấu hình (biến môi trường)
 | Biến | Mặc định | Ý nghĩa |

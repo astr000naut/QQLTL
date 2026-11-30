@@ -1,6 +1,6 @@
 # 1. Đặc tả yêu cầu
 
-> Tài liệu này được viết lại từ mã nguồn phiên bản 2.0.0 (commit `5e6efd8`, 29/11/2026). Khi yêu cầu thay đổi, sửa tài liệu này trước rồi mới sửa mã.
+> Tài liệu này được viết lại từ mã nguồn phiên bản 2.0.0 (commit `5e6efd8`, 29/11/2026), bổ sung phần mã cán bộ và quá trình công tác của bản 2.1.0 (30/11/2026). Khi yêu cầu thay đổi, sửa tài liệu này trước rồi mới sửa mã.
 
 ## 1.1. Mục tiêu
 
@@ -10,14 +10,15 @@
 - Đội Y / phòng Z đang phụ trách **những chuyên đề nào**?
 - Cán bộ A đang tham gia **những chuyên đề nào**, với vai trò gì?
 - Những chuyên đề nào **chưa có cán bộ chủ trì**?
+- Cán bộ A đã công tác ở **những đội nào, từ ngày nào**, theo quyết định nào? Ai đã **chuyển khỏi đơn vị**?
 
 Trước đây thông tin này nằm rải rác trong các file Excel. Hệ thống phải cho nhập lại từ Excel và xuất ra Excel.
 
 ## 1.2. Phạm vi
 
-**Trong phạm vi:** quản lý cơ cấu phòng › đội › cán bộ; danh mục chuyên đề; phân công đội và cán bộ cho chuyên đề; tra cứu, lọc, in; nhập/xuất Excel; nhật ký thao tác; sao lưu.
+**Trong phạm vi:** quản lý cơ cấu phòng › đội › cán bộ; mã cán bộ; quá trình công tác (tiếp nhận, điều chuyển, thay đổi chức vụ, chuyển khỏi đơn vị); danh mục chuyên đề; phân công đội và cán bộ cho chuyên đề; tra cứu, lọc, in; nhập/xuất Excel; nhật ký thao tác; sao lưu.
 
-**Ngoài phạm vi:** theo dõi tiến độ hay kết quả chuyên đề, quản lý văn bản, phân quyền theo từng phòng/đội, tài khoản riêng cho từng cán bộ.
+**Ngoài phạm vi:** hồ sơ nhân sự đầy đủ (ngày sinh, trình độ…); quyết định có hiệu lực trong tương lai; theo dõi tiến độ hay kết quả chuyên đề, quản lý văn bản, phân quyền theo từng phòng/đội, tài khoản riêng cho từng cán bộ.
 
 ## 1.3. Người dùng và quyền
 
@@ -33,20 +34,22 @@ Quyền được kiểm tra **ở máy chủ** cho từng lời gọi API; giao 
 ## 1.4. Đối tượng nghiệp vụ
 
 ```
-Phòng ban ──< Đội ──< Cán bộ
+Phòng ban ──< Đội ──< Cán bộ (đang công tác) ──< Quá trình công tác
                 │         │
                 │         └──< Phân công >── Chuyên đề
                 └────< Chuyên đề–Đội >───────┘
+Cán bộ đã chuyển khỏi đơn vị: không thuộc đội nào, không có phân công; vẫn giữ hồ sơ và quá trình công tác.
 ```
 
 | Đối tượng | Thuộc tính | Ghi chú |
 |---|---|---|
 | **Phòng ban** | Tên (duy nhất), tên viết tắt, thứ tự | Viết tắt bỏ trống thì tự lấy chữ cái đầu mỗi từ (tối đa 6 ký tự). |
 | **Đội** | Tên (**duy nhất toàn hệ thống**), phòng, thứ tự | Tên đội không được trùng kể cả giữa các phòng khác nhau. |
-| **Cán bộ** | Họ tên, chức vụ (Đội trưởng / Đội phó / Cán bộ), đội, thứ tự | Họ tên chỉ cần duy nhất **trong một đội**; hai đội có thể có người trùng tên. |
+| **Cán bộ** | **Mã cán bộ** (duy nhất), họ tên, chức vụ (Đội trưởng / Đội phó / Cán bộ), đội, **trạng thái** (Đang công tác / Đã chuyển khỏi đơn vị), thứ tự | Mã cán bộ là căn cứ phân biệt người; họ tên được phép trùng, kể cả trong cùng một đội. Mã gợi ý khi thêm mới: `CB0001`, `CB0002`… |
 | **Chuyên đề** | Mã (duy nhất), tên, lĩnh vực, ghi chú | Mã gợi ý mặc định khi thêm mới: `CĐ-01`, `CĐ-02`… |
 | **Chuyên đề–Đội** | Chuyên đề, đội, cờ *chủ quản*, thứ tự | Mỗi chuyên đề có **ít nhất 1 đội**. Đội đầu tiên là **đội chủ trì**; các đội sau là **đội phối hợp**. |
-| **Phân công** | Chuyên đề, cán bộ, vai trò (Chủ trì / Phối hợp) | Mỗi cán bộ xuất hiện tối đa 1 lần trong một chuyên đề. Cán bộ có thể **ngoài** các đội phụ trách chuyên đề đó. |
+| **Phân công** | Chuyên đề, cán bộ, vai trò (Chủ trì / Phối hợp) | Mỗi cán bộ xuất hiện tối đa 1 lần trong một chuyên đề. Cán bộ có thể **ngoài** các đội phụ trách chuyên đề đó. Chỉ phân công cán bộ đang công tác. |
+| **Quá trình công tác** | Cán bộ, ngày hiệu lực, loại thay đổi, vị trí cũ (đội, phòng, chức vụ), vị trí mới, số quyết định, lý do, ghi chú, người ghi, thời điểm ghi | Loại: *Bắt đầu theo dõi* (dữ liệu có từ trước, không rõ ngày), *Tiếp nhận*, *Điều chuyển*, *Thay đổi chức vụ*, *Chuyển khỏi đơn vị*. Tên đội, phòng được lưu theo thời điểm ghi, nên lịch sử không đổi khi đội bị đổi tên hay bị xóa. |
 
 ## 1.5. Chức năng
 
@@ -54,13 +57,13 @@ Phòng ban ──< Đội ──< Cán bộ
 | Mã | Chức năng | Mô tả |
 |---|---|---|
 | TC-01 | Trang tra cứu | Ô tìm kiếm lớn, số liệu tổng (phòng, đội, cán bộ, chuyên đề), danh sách phòng. Quản trị viên thấy thêm cảnh báo các chuyên đề chưa có cán bộ chủ trì. |
-| TC-02 | Tìm kiếm nhanh | Tìm theo mã/tên chuyên đề, tên cán bộ, đội, phòng; **không phân biệt dấu** và hoa thường; điều hướng bằng phím ↑ ↓ Enter. |
+| TC-02 | Tìm kiếm nhanh | Tìm theo mã/tên chuyên đề, tên hoặc mã cán bộ (cả người đã chuyển đi, có nhãn riêng), đội, phòng; **không phân biệt dấu** và hoa thường; điều hướng bằng phím ↑ ↓ Enter. |
 | TC-03 | Danh mục chuyên đề | Bảng có lọc theo từ khóa, phòng, đội, lĩnh vực, “chưa có chủ trì”; xuất Excel đúng danh sách đang lọc. |
 | TC-04 | Phiếu chuyên đề | Mã, tên, lĩnh vực, đội chủ trì/phối hợp, phòng, cán bộ chủ trì/phối hợp, ghi chú. |
-| TC-05 | Trang cán bộ | Danh sách chuyên đề được phân công (đếm chủ trì/phối hợp), cán bộ cùng đội. |
-| TC-06 | Trang đội | Chuyên đề của đội, cán bộ của đội, cán bộ đội khác tham gia; bảng chéo cán bộ × chuyên đề (ký hiệu C/P) để in. |
+| TC-05 | Trang cán bộ | Mã cán bộ; danh sách chuyên đề được phân công (đếm chủ trì/phối hợp); **quá trình công tác**; cán bộ cùng đội. Cán bộ đã chuyển đi có trang riêng (ngày, lý do chuyển đi và quá trình công tác). |
+| TC-06 | Trang đội | Chuyên đề của đội, cán bộ của đội, cán bộ đội khác tham gia; **biến động cán bộ của đội** (ai chuyển đến, chuyển đi, đổi chức vụ); bảng chéo cán bộ × chuyên đề (ký hiệu C/P) để in. |
 | TC-07 | Trang phòng | Các đội (đội trưởng, số cán bộ, số chuyên đề), chuyên đề của phòng, lọc theo đội. |
-| TC-08 | Cơ cấu tổ chức | Sơ đồ phòng › đội › cán bộ, có ô lọc. |
+| TC-08 | Cơ cấu tổ chức | Sơ đồ phòng › đội › cán bộ (kèm mã cán bộ), có ô lọc theo tên hoặc mã; cuối trang là danh sách **cán bộ đã chuyển khỏi đơn vị**. |
 | TC-09 | In | Mọi trang có bản in riêng (ẩn menu, có dòng “Ngày in”). Giao diện điện thoại hiển thị dạng thẻ. |
 
 ### Quản trị (chỉ `quantri`)
@@ -68,12 +71,16 @@ Phòng ban ──< Đội ──< Cán bộ
 |---|---|---|
 | QT-01 | Thêm/sửa/xóa phòng | Không xóa được phòng còn đội. |
 | QT-02 | Thêm/sửa/xóa đội | Không xóa được đội còn cán bộ hoặc còn chuyên đề. |
-| QT-03 | Thêm/sửa/xóa cán bộ | Khi **chuyển đội**, hỏi *giữ* hay *gỡ* các phân công hiện có. Xóa cán bộ thì các phân công của người đó bị xóa theo. |
+| QT-03 | Thêm/sửa/xóa cán bộ | Thêm: mã (gợi ý sẵn), họ tên, chức vụ, đội, ngày tiếp nhận, số quyết định; ghi dòng *Tiếp nhận*. Sửa: chỉ mã và họ tên. Khi gõ họ tên trùng người đã có, hiện cảnh báo kèm mã của người đó. Xóa chỉ dùng khi nhập nhầm: xóa luôn phân công và quá trình công tác. |
+| QT-03a | Điều chuyển, thay đổi chức vụ | Chọn đội mới và/hoặc chức vụ mới, ngày hiệu lực, số quyết định, ghi chú. Khi sang đội khác, hỏi *giữ* hay *gỡ* các phân công hiện có, và báo trước chuyên đề nào sẽ mất cán bộ chủ trì nếu gỡ. Ghi dòng *Điều chuyển* hoặc *Thay đổi chức vụ*. |
+| QT-03b | Chuyển khỏi đơn vị | Lý do (bắt buộc; gợi ý: nghỉ hưu, chuyển công tác ra ngoài đơn vị, thôi việc), ngày hiệu lực, số quyết định, ghi chú. Cán bộ bị gỡ khỏi **mọi** chuyên đề (có báo trước), rời khỏi đội nhưng vẫn giữ hồ sơ. Ghi dòng *Chuyển khỏi đơn vị*. |
+| QT-03c | Tiếp nhận trở lại | Với cán bộ đã chuyển đi: chọn đội, chức vụ, ngày hiệu lực. Ghi dòng *Tiếp nhận*. |
+| QT-03d | Sửa / xóa dòng quá trình công tác | Sửa ngày hiệu lực, số quyết định, lý do, ghi chú. Xóa dòng ghi nhầm. Không làm thay đổi đội, chức vụ, trạng thái hiện tại. |
 | QT-04 | Thêm/sửa/xóa chuyên đề | Biểu mẫu tách: Đội chủ trì (bắt buộc), Đội phối hợp, Cán bộ chủ trì, Cán bộ phối hợp. |
 | QT-05 | Sửa ngay trên trang xem | Các nút Thêm/Sửa/Xóa hiện ngay trên trang phòng, đội, cán bộ, chuyên đề. |
 | QT-06 | Xác nhận | Hộp xác nhận khi xóa; cảnh báo khi đóng biểu mẫu còn thay đổi chưa lưu. |
 | QT-07 | Nhập dữ liệu từ Excel | Tải file mẫu → chọn file → hệ thống kiểm tra toàn bộ → hiện lỗi/cảnh báo theo dòng và so sánh số lượng cũ/mới → tích ô xác nhận → ghi. **Thay thế toàn bộ** dữ liệu. Chi tiết: [05](05-nhap-xuat-excel.md). |
-| QT-08 | Xuất toàn bộ dữ liệu | Xuất đúng định dạng file mẫu để sửa rồi nhập lại. |
+| QT-08 | Xuất toàn bộ dữ liệu | Xuất đúng định dạng file mẫu để sửa rồi nhập lại; kèm trang tính *Quá trình công tác* (chỉ để đọc). |
 | QT-09 | Nhật ký hệ thống | 300 thao tác gần nhất (thời gian, tài khoản, hành động, chi tiết). |
 | QT-10 | Tải bản sao lưu | Tải file `.db` (SQLite) của toàn bộ dữ liệu. |
 | QT-11 | Quản lý tài khoản | Đổi mật khẩu quản trị; đặt mật khẩu cho `khach` (làm mọi phiên `khach` đang mở bị đăng xuất). |
@@ -82,7 +89,7 @@ Phòng ban ──< Đội ──< Cán bộ
 
 | Mã | Quy tắc |
 |---|---|
-| BR-01 | Tên phòng duy nhất; tên đội duy nhất trong toàn hệ thống; mã chuyên đề duy nhất; (đội, họ tên cán bộ) duy nhất. |
+| BR-01 | Tên phòng duy nhất; tên đội duy nhất trong toàn hệ thống; mã chuyên đề duy nhất; **mã cán bộ duy nhất** (không phân biệt hoa thường; chỉ gồm chữ, số và `. _ / -`). Họ tên cán bộ được trùng. |
 | BR-02 | Chuyên đề phải có ít nhất một đội; đội đầu tiên là đội chủ trì (`chu_quan = 1`). |
 | BR-03 | Một cán bộ không được phân công hai lần trong cùng chuyên đề. |
 | BR-04 | Chuyên đề không có cán bộ chủ trì vẫn được lưu, nhưng bị cảnh báo (trang tra cứu, bộ lọc, khi nhập Excel). |
@@ -91,6 +98,10 @@ Phòng ban ──< Đội ──< Cán bộ
 | BR-07 | Mọi thao tác ghi kèm số phiên bản dữ liệu (`ver`). Nếu dữ liệu đã bị thay đổi ở nơi khác, thao tác bị từ chối và trang tự tải lại (chống ghi đè lẫn nhau). |
 | BR-08 | Mật khẩu: 8–100 ký tự, có cả chữ và số; mật khẩu mới phải khác mật khẩu cũ. |
 | BR-09 | Mọi thao tác ghi, đăng nhập (kể cả thất bại), đổi mật khẩu, nhập Excel, tải sao lưu đều được ghi nhật ký. |
+| BR-10 | Mọi thay đổi đội, chức vụ, trạng thái của cán bộ đều đi qua chức năng điều chuyển / chuyển khỏi đơn vị (hoặc nhập Excel) và được ghi vào quá trình công tác. Không sửa trực tiếp đội, chức vụ trong biểu mẫu sửa thông tin. |
+| BR-11 | Ngày hiệu lực không được sau ngày hôm nay (thay đổi có hiệu lực ngay khi lưu) và không được trước ngày của lần thay đổi gần nhất của cán bộ đó. |
+| BR-12 | Cán bộ đã chuyển khỏi đơn vị không thuộc đội nào và không được phân công chuyên đề. Đội không còn cán bộ đang công tác thì xóa được, kể cả khi lịch sử còn nhắc đến đội đó. |
+| BR-13 | Khi nhập Excel, cán bộ được nối với dữ liệu cũ **theo mã cán bộ**: người có mã trùng được giữ quá trình công tác; nếu đội, chức vụ hoặc trạng thái khác trước thì hệ thống ghi thêm một dòng, với ngày hiệu lực là ngày nhập. |
 
 ## 1.7. Yêu cầu phi chức năng
 

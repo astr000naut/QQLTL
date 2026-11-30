@@ -28,6 +28,17 @@ const CFG = {
   KEEP_BACKUPS: 10
 };
 const CV = { DT: 'Đội trưởng', DP: 'Đội phó', CB: 'Cán bộ' };
+const DANG = 'dang_cong_tac', DI = 'da_chuyen_di'; // trạng thái cán bộ
+// Cán bộ đang công tác luôn thuộc một đội; cán bộ đã chuyển khỏi đơn vị không thuộc đội nào (đội cũ lưu ở quá trình công tác).
+const CAN_BO_DDL = (name) => `CREATE TABLE ${name} (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ma_cb TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  doi_id INTEGER REFERENCES doi(id) ON DELETE RESTRICT,
+  ho_ten TEXT NOT NULL, chuc_vu TEXT NOT NULL DEFAULT 'CB' CHECK (chuc_vu IN ('DT','DP','CB')),
+  trang_thai TEXT NOT NULL DEFAULT '${DANG}' CHECK (trang_thai IN ('${DANG}','${DI}')),
+  thu_tu INTEGER NOT NULL DEFAULT 0,
+  CHECK ((trang_thai = '${DANG}') = (doi_id IS NOT NULL))
+)`;
 
 /* ======================= CƠ SỞ DỮ LIỆU ======================= */
 fs.mkdirSync(path.dirname(CFG.DB_PATH), { recursive: true });
@@ -47,11 +58,7 @@ CREATE TABLE IF NOT EXISTS doi (
   id INTEGER PRIMARY KEY AUTOINCREMENT, phong_ban_id INTEGER NOT NULL REFERENCES phong_ban(id) ON DELETE RESTRICT,
   ten TEXT NOT NULL UNIQUE, thu_tu INTEGER NOT NULL DEFAULT 0
 );
-CREATE TABLE IF NOT EXISTS can_bo (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, doi_id INTEGER NOT NULL REFERENCES doi(id) ON DELETE RESTRICT,
-  ho_ten TEXT NOT NULL, chuc_vu TEXT NOT NULL DEFAULT 'CB' CHECK (chuc_vu IN ('DT','DP','CB')), thu_tu INTEGER NOT NULL DEFAULT 0,
-  UNIQUE (doi_id, ho_ten)
-);
+${CAN_BO_DDL('IF NOT EXISTS can_bo')};
 CREATE TABLE IF NOT EXISTS chuyen_de (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ma TEXT NOT NULL UNIQUE, ten TEXT NOT NULL, linh_vuc TEXT NOT NULL DEFAULT '', ghi_chu TEXT NOT NULL DEFAULT ''
 );
@@ -63,6 +70,17 @@ CREATE TABLE IF NOT EXISTS phan_cong (
   chuyen_de_id INTEGER NOT NULL REFERENCES chuyen_de(id) ON DELETE CASCADE, can_bo_id INTEGER NOT NULL REFERENCES can_bo(id) ON DELETE CASCADE,
   vai_tro TEXT NOT NULL CHECK (vai_tro IN ('chu_tri','phoi_hop')), PRIMARY KEY (chuyen_de_id, can_bo_id)
 );
+CREATE TABLE IF NOT EXISTS qua_trinh_cong_tac (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  can_bo_id INTEGER NOT NULL REFERENCES can_bo(id) ON DELETE CASCADE,
+  ngay TEXT,  -- ngày hiệu lực YYYY-MM-DD; NULL với dòng 'khoi_tao' (không rõ ngày)
+  loai TEXT NOT NULL CHECK (loai IN ('khoi_tao','tiep_nhan','dieu_chuyen','chuc_vu','chuyen_di')),
+  tu_doi_id INTEGER REFERENCES doi(id) ON DELETE SET NULL, tu_doi TEXT NOT NULL DEFAULT '', tu_phong TEXT NOT NULL DEFAULT '', tu_chuc_vu TEXT NOT NULL DEFAULT '',
+  den_doi_id INTEGER REFERENCES doi(id) ON DELETE SET NULL, den_doi TEXT NOT NULL DEFAULT '', den_phong TEXT NOT NULL DEFAULT '', den_chuc_vu TEXT NOT NULL DEFAULT '',
+  so_quyet_dinh TEXT NOT NULL DEFAULT '', ly_do TEXT NOT NULL DEFAULT '', ghi_chu TEXT NOT NULL DEFAULT '',
+  nguoi_ghi TEXT NOT NULL DEFAULT '', ghi_luc TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_qt_cb ON qua_trinh_cong_tac(can_bo_id);
 CREATE INDEX IF NOT EXISTS idx_pc_cb ON phan_cong(can_bo_id);
 CREATE INDEX IF NOT EXISTS idx_cdd_doi ON chuyen_de_doi(doi_id);
 CREATE TABLE IF NOT EXISTS log (
@@ -175,15 +193,63 @@ function failAdd(k) { fails.set(k, { n: failCount(k) + 1, until: Date.now() + CF
 function snapshot() {
   const pb = db.prepare('SELECT id, ten, viet_tat AS vt FROM phong_ban ORDER BY thu_tu, id').all();
   const doi = db.prepare('SELECT id, phong_ban_id AS pb, ten FROM doi ORDER BY thu_tu, id').all();
-  const cb = db.prepare('SELECT id, doi_id AS doi, ho_ten AS ten, chuc_vu AS cv FROM can_bo ORDER BY thu_tu, id').all();
+  const cb = db.prepare('SELECT id, ma_cb AS ma, doi_id AS doi, ho_ten AS ten, chuc_vu AS cv, trang_thai AS tt FROM can_bo ORDER BY thu_tu, id').all();
+  const qt = db.prepare('SELECT * FROM qua_trinh_cong_tac ORDER BY can_bo_id, ngay IS NOT NULL, ngay, id').all().map((r) => ({
+    id: r.id, cb: r.can_bo_id, ngay: r.ngay || '', loai: r.loai,
+    tu: { doi: r.tu_doi_id, ten: r.tu_doi, pb: r.tu_phong, cv: r.tu_chuc_vu },
+    den: { doi: r.den_doi_id, ten: r.den_doi, pb: r.den_phong, cv: r.den_chuc_vu },
+    qd: r.so_quyet_dinh, lyDo: r.ly_do, gc: r.ghi_chu, luc: r.ghi_luc
+  }));
   const cd = db.prepare('SELECT id, ma, ten, linh_vuc AS lv, ghi_chu AS mota FROM chuyen_de ORDER BY ma, id').all();
   const byId = new Map(cd.map((c) => [c.id, Object.assign({}, c, { dois: [], pc: [] })]));
   for (const r of db.prepare('SELECT chuyen_de_id AS c, doi_id AS d FROM chuyen_de_doi ORDER BY chuyen_de_id, chu_quan DESC, thu_tu').all()) byId.get(r.c).dois.push(r.d);
   for (const r of db.prepare('SELECT chuyen_de_id AS c, can_bo_id AS b, vai_tro AS v FROM phan_cong ORDER BY chuyen_de_id, vai_tro, rowid').all()) byId.get(r.c).pc.push({ cb: r.b, vt: r.v === 'chu_tri' ? 'c' : 'p' });
-  return { pb: pb.map((x) => Object.assign({}, x)), doi: doi.map((x) => Object.assign({}, x)), cb: cb.map((x) => Object.assign({}, x)), cd: [...byId.values()] };
+  return { pb: pb.map((x) => Object.assign({}, x)), doi: doi.map((x) => Object.assign({}, x)), cb: cb.map((x) => Object.assign({}, x)), cd: [...byId.values()], qt };
 }
 const one = (sql, ...a) => db.prepare(sql).get(...a);
 const cnt = (sql, ...a) => Number(one(sql, ...a).n);
+
+/* ---- mã cán bộ, quá trình công tác ---- */
+const today_ = () => now_().slice(0, 10);
+const dmy = (s) => (s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '');
+const MA_RE = /^[\p{L}\p{N}][\p{L}\p{N}._/-]*$/u;
+function nextMaCb(used) {
+  let n = 0;
+  for (const c of used) { const m = /^CB(\d+)$/i.exec(c); if (m) n = Math.max(n, Number(m[1])); }
+  return 'CB' + String(n + 1).padStart(4, '0');
+}
+const allMaCb = () => db.prepare('SELECT ma_cb AS m FROM can_bo').all().map((r) => r.m);
+function maCb_(v) {
+  const s = text_(v, 30);
+  if (s && !MA_RE.test(s)) fail('Mã cán bộ chỉ gồm chữ, số và các ký tự . _ / -, không có khoảng trắng.');
+  return s;
+}
+// Ngày hiệu lực: mặc định hôm nay; không sau hôm nay; không trước lần thay đổi gần nhất của cán bộ (nếu truyền canBoId).
+function ngay_(v, canBoId) {
+  const s = String(v == null ? '' : v).trim() || today_();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  const d = m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  if (!d || d.getUTCDate() !== +m[3] || d.getUTCMonth() !== +m[2] - 1 || +m[1] < 1950) fail('Ngày hiệu lực không hợp lệ.');
+  if (s > today_()) fail('Ngày hiệu lực không được sau ngày hôm nay, vì thay đổi có hiệu lực ngay khi lưu.');
+  if (canBoId) {
+    const l = one('SELECT MAX(ngay) AS m FROM qua_trinh_cong_tac WHERE can_bo_id=?', canBoId).m;
+    if (l && s < l) fail('Ngày hiệu lực không được trước ngày của lần thay đổi gần nhất (' + dmy(l) + ').');
+  }
+  return s;
+}
+// Vị trí công tác tại thời điểm ghi: giữ cả id đội lẫn tên đội, tên phòng (để lịch sử không đổi khi đội bị đổi tên hoặc xóa).
+const NOWHERE = { id: null, doi: '', phong: '', cv: '' };
+function at(doiId, cv) {
+  const r = doiId ? one('SELECT d.ten AS d, p.ten AS p FROM doi d JOIN phong_ban p ON p.id = d.phong_ban_id WHERE d.id=?', doiId) : null;
+  return r ? { id: doiId, doi: r.d, phong: r.p, cv: cv || '' } : Object.assign({}, NOWHERE, { cv: cv || '' });
+}
+const QT_COLS = 'can_bo_id, ngay, loai, tu_doi_id, tu_doi, tu_phong, tu_chuc_vu, den_doi_id, den_doi, den_phong, den_chuc_vu, so_quyet_dinh, ly_do, ghi_chu, nguoi_ghi, ghi_luc';
+function addQt(cbId, loai, ngay, tu, den, m, user, luc) {
+  db.prepare('INSERT INTO qua_trinh_cong_tac (' + QT_COLS + ') VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+    cbId, ngay || null, loai, tu.id, tu.doi, tu.phong, tu.cv, den.id, den.doi, den.phong, den.cv,
+    (m && m.soQd) || '', (m && m.lyDo) || '', (m && m.ghiChu) || '', user || '', luc || now_());
+}
+const qtMeta = (input) => ({ soQd: text_(input.soQd, 100), lyDo: text_(input.lyDo, 200), ghiChu: String(input.ghiChu == null ? '' : input.ghiChu).trim().slice(0, 1000) });
 
 /* ======================= NHẬP TỪ EXCEL ======================= */
 function parseChucVu(s) {
@@ -199,7 +265,13 @@ function parseVaiTro(s) {
   if (n.startsWith('phoi hop') || n === 'ph') return 'phoi_hop';
   return null;
 }
-function parseImport(d) {
+function parseTrangThai(s) {
+  const n = norm(s);
+  if (!n || n === 'dang cong tac' || n === 'dang') return DANG;
+  if (/^(da )?(chuyen di|chuyen khoi( don vi)?|nghi huu|thoi cong tac|thoi viec)$/.test(n)) return DI;
+  return null;
+}
+function parseImport(d, opts) {
   d = d || {};
   const errors = [], warnings = [];
   const err = (sheet, row, msg) => { if (errors.length < 300) errors.push({ sheet, row, msg }); };
@@ -217,7 +289,7 @@ function parseImport(d) {
     if (!tenD) continue;
     const key = norm(tenD), ex = dois.get(key);
     if (ex) { err('Cơ cấu', r, 'Đội "' + tenD + '" bị trùng' + (ex.phong !== p ? ' (đã có trong ' + ex.phong.ten + '). Tên đội không được trùng giữa các phòng, vui lòng đặt tên khác nhau.' : '.')); continue; }
-    const o = { ten: tenD, phong: p, cbs: new Map(), r }; dois.set(key, o); p.dois.push(o);
+    const o = { ten: tenD, phong: p, cbs: [], r }; dois.set(key, o); p.dois.push(o);
   }
   if (!pbs.size) err('Cơ cấu', 1, 'Trang tính "Cơ cấu" chưa có dữ liệu.');
   const doiNames = [...dois.values()].map((x) => x.ten);
@@ -227,18 +299,35 @@ function parseImport(d) {
     return o;
   };
 
-  const cbList = [];
+  const cbList = [], byMa = new Map(), noMa = [];
   for (const { r, c } of rows('canBo')) {
-    const [ten, cvS, tenD] = c;
+    const [ten, cvS, tenD, ma, ttS] = c;
     if (!ten) { err('Cán bộ', r, 'Thiếu họ tên.'); continue; }
-    if (!tenD) { err('Cán bộ', r, 'Thiếu đội của "' + ten + '".'); continue; }
+    const tt = parseTrangThai(ttS);
+    if (!tt) { err('Cán bộ', r, 'Trạng thái "' + ttS + '" không hợp lệ (để trống nếu đang công tác, hoặc ghi "Đã chuyển đi").'); continue; }
+    if (tt === DANG && !tenD) { err('Cán bộ', r, 'Thiếu đội của "' + ten + '".'); continue; }
     const cv = parseChucVu(cvS);
     if (!cv) { err('Cán bộ', r, 'Chức vụ "' + cvS + '" không hợp lệ (dùng: Đội trưởng, Đội phó hoặc Cán bộ).'); continue; }
-    const o = findDoi('Cán bộ', r, tenD); if (!o) continue;
-    const key = norm(ten);
-    if (o.cbs.has(key)) { err('Cán bộ', r, '"' + ten + '" bị trùng trong ' + o.ten + '.'); continue; }
-    const x = { ten, cv, doi: o }; o.cbs.set(key, x); cbList.push(x);
+    if (ma && !MA_RE.test(ma)) { err('Cán bộ', r, 'Mã cán bộ "' + ma + '" chỉ được gồm chữ, số và các ký tự . _ / -, không có khoảng trắng.'); continue; }
+    if (ma && byMa.has(norm(ma))) { err('Cán bộ', r, 'Mã cán bộ "' + ma + '" bị trùng (đã dùng cho ' + byMa.get(norm(ma)).ten + ', dòng ' + byMa.get(norm(ma)).r + ').'); continue; }
+    let o = null;
+    if (tt === DANG) { o = findDoi('Cán bộ', r, tenD); if (!o) continue; }
+    const x = { ma, ten, cv, tt, doi: o, r };
+    if (ma) byMa.set(norm(ma), x); else noMa.push(x);
+    if (o) {
+      const same = o.cbs.filter((y) => norm(y.ten) === norm(ten));
+      if (same.length) warn('Cán bộ', r, '"' + ten + '" trùng họ tên với cán bộ ở dòng ' + same.map((y) => y.r).join(', ') + ' trong cùng ' + o.ten + '. Nếu là một người, vui lòng xóa bớt dòng; nếu là hai người, vui lòng ghi mã cán bộ khác nhau.');
+      o.cbs.push(x);
+    }
+    cbList.push(x);
   }
+  // cán bộ chưa có mã: tự cấp mã CBxxxx, tránh mọi mã đã có trong file và trong dữ liệu hiện tại
+  if (noMa.length) {
+    const used = [...byMa.values()].map((x) => x.ma).concat((opts && opts.reserved) || []);
+    for (const x of noMa) { x.ma = nextMaCb(used); used.push(x.ma); byMa.set(norm(x.ma), x); }
+    warn('Cán bộ', noMa[0].r, noMa.length + ' cán bộ chưa có mã cán bộ. Hệ thống sẽ tự cấp mã (' + noMa[0].ma + (noMa.length > 1 ? ' … ' + noMa[noMa.length - 1].ma : '') + '). Nên ghi mã cho từng người để tránh nhầm lẫn khi trùng họ tên.');
+  }
+  const active = cbList.filter((x) => x.tt === DANG);
 
   const cds = new Map();
   for (const { r, c } of rows('chuyenDe')) {
@@ -257,35 +346,71 @@ function parseImport(d) {
 
   let nPc = 0;
   for (const { r, c } of rows('phanCong')) {
-    const [ma, ten, tenD, vtS] = c;
-    if (!ma && !ten) continue;
+    const [ma, ten, tenD, vtS, maCb] = c;
+    if (!ma && !ten && !maCb) continue;
     const cd = cds.get(norm(ma));
     if (!cd) { const s = suggest(ma, [...cds.values()].map((x) => x.ma)); err('Phân công', r, 'Không có chuyên đề mã "' + ma + '".' + (s ? ' Có phải "' + s + '"?' : '')); continue; }
-    if (!ten) { warn('Phân công', r, 'Chuyên đề ' + cd.ma + ' có dòng chưa ghi họ tên cán bộ.'); continue; }
+    if (!ten && !maCb) { warn('Phân công', r, 'Chuyên đề ' + cd.ma + ' có dòng chưa ghi họ tên cán bộ.'); continue; }
     const vt = parseVaiTro(vtS);
     if (!vt) { err('Phân công', r, 'Vai trò "' + vtS + '" không hợp lệ (dùng: Chủ trì hoặc Phối hợp).'); continue; }
-    let cands = cbList.filter((x) => norm(x.ten) === norm(ten));
-    if (tenD) {
-      const o = findDoi('Phân công', r, tenD); if (!o) continue;
-      cands = cands.filter((x) => x.doi === o);
+    let x;
+    if (maCb) { // có mã cán bộ: xác định theo mã, họ tên (nếu ghi) phải khớp
+      x = byMa.get(norm(maCb));
+      if (!x) { const s = suggest(maCb, [...byMa.values()].map((y) => y.ma)); err('Phân công', r, 'Không có cán bộ mã "' + maCb + '" trong trang tính Cán bộ.' + (s ? ' Có phải "' + s + '"?' : '')); continue; }
+      if (ten && norm(ten) !== norm(x.ten)) { err('Phân công', r, 'Mã cán bộ "' + maCb + '" là của "' + x.ten + '", không khớp họ tên "' + ten + '".'); continue; }
+      if (x.tt !== DANG) { err('Phân công', r, '"' + x.ten + '" (' + x.ma + ') đã chuyển khỏi đơn vị, không thể phân công.'); continue; }
+    } else {
+      let cands = active.filter((y) => norm(y.ten) === norm(ten));
+      if (tenD) {
+        const o = findDoi('Phân công', r, tenD); if (!o) continue;
+        cands = cands.filter((y) => y.doi === o);
+      }
+      if (!cands.length) {
+        const gone = cbList.find((y) => y.tt !== DANG && norm(y.ten) === norm(ten));
+        if (gone) { err('Phân công', r, '"' + ten + '" (' + gone.ma + ') đã chuyển khỏi đơn vị, không thể phân công.'); continue; }
+        const s = suggest(ten, active.map((y) => y.ten)); err('Phân công', r, 'Không có cán bộ "' + ten + '"' + (tenD ? ' trong ' + tenD : '') + '.' + (s ? ' Có phải "' + s + '"?' : '')); continue;
+      }
+      if (cands.length > 1) { err('Phân công', r, 'Có ' + cands.length + ' cán bộ tên "' + ten + '"' + (tenD ? ' trong ' + tenD : '') + ' (mã ' + cands.map((y) => y.ma).join(', ') + '). Vui lòng ghi ' + (tenD ? '' : 'cột Đội hoặc ') + 'cột Mã cán bộ.'); continue; }
+      x = cands[0];
     }
-    if (!cands.length) { const s = suggest(ten, cbList.map((x) => x.ten)); err('Phân công', r, 'Không có cán bộ "' + ten + '"' + (tenD ? ' trong ' + tenD : '') + '.' + (s ? ' Có phải "' + s + '"?' : '')); continue; }
-    if (cands.length > 1) { err('Phân công', r, 'Có ' + cands.length + ' cán bộ tên "' + ten + '". Vui lòng ghi thêm cột Đội.'); continue; }
-    if (cd.pc.has(cands[0])) { err('Phân công', r, '"' + ten + '" bị phân công trùng cho chuyên đề ' + cd.ma + '.'); continue; }
-    cd.pc.set(cands[0], vt); nPc++;
+    if (cd.pc.has(x)) { err('Phân công', r, '"' + x.ten + '" bị phân công trùng cho chuyên đề ' + cd.ma + '.'); continue; }
+    cd.pc.set(x, vt); nPc++;
   }
 
   for (const cd of cds.values()) {
     if (!cd.pc.size) warn('Chuyên đề', cd.r, cd.ma + ' chưa có cán bộ phụ trách.');
     else if (![...cd.pc.values()].includes('chu_tri')) warn('Chuyên đề', cd.r, cd.ma + ' chưa có cán bộ chủ trì.');
   }
-  for (const o of dois.values()) if (!o.cbs.size) warn('Cơ cấu', o.r, o.ten + ' chưa có cán bộ.');
+  for (const o of dois.values()) if (!o.cbs.length) warn('Cơ cấu', o.r, o.ten + ' chưa có cán bộ.');
   for (const p of pbs.values()) if (!p.dois.length) warn('Cơ cấu', 1, p.ten + ' chưa có đội.');
 
   return {
-    errors, warnings, model: { pbs: [...pbs.values()], cds: [...cds.values()] },
-    stats: { phong: pbs.size, doi: dois.size, canBo: cbList.length, chuyenDe: cds.size, phanCong: nPc }
+    errors, warnings, model: { pbs: [...pbs.values()], cds: [...cds.values()], gone: cbList.filter((x) => x.tt !== DANG), cbs: cbList },
+    stats: { phong: pbs.size, doi: dois.size, canBo: active.length, canBoDi: cbList.length - active.length, chuyenDe: cds.size, phanCong: nPc }
   };
+}
+// So sánh cán bộ trong file với dữ liệu hiện tại theo mã cán bộ: ai thay đổi đội/chức vụ/trạng thái, ai không còn trong file.
+function importDiff(model) {
+  const cur = new Map(db.prepare('SELECT c.id, c.ma_cb, c.ho_ten, c.chuc_vu, c.trang_thai, c.doi_id, d.ten AS doi, p.ten AS phong FROM can_bo c LEFT JOIN doi d ON d.id = c.doi_id LEFT JOIN phong_ban p ON p.id = d.phong_ban_id').all().map((x) => [norm(x.ma_cb), x]));
+  const changed = [], seen = new Set();
+  for (const x of model.cbs) {
+    const o = cur.get(norm(x.ma)); if (!o) continue;
+    seen.add(o.id);
+    const loai = o.trang_thai === DANG && x.tt !== DANG ? 'chuyen_di'
+      : o.trang_thai !== DANG && x.tt === DANG ? 'tiep_nhan'
+      : x.tt !== DANG ? null
+      : norm(o.doi) !== norm(x.doi.ten) ? 'dieu_chuyen'
+      : o.chuc_vu !== x.cv ? 'chuc_vu' : null;
+    if (loai) changed.push({ x, o, loai });
+  }
+  const missing = [...cur.values()].filter((o) => !seen.has(o.id));
+  return { changed, missing, cur };
+}
+function diffWarnings(diff) {
+  const w = [];
+  if (diff.changed.length) w.push({ sheet: 'Cán bộ', row: diff.changed[0].x.r, msg: diff.changed.length + ' cán bộ thay đổi đội, chức vụ hoặc trạng thái so với dữ liệu hiện tại (' + diff.changed.slice(0, 5).map((c) => c.x.ten + ' – ' + c.x.ma).join('; ') + (diff.changed.length > 5 ? '; …' : '') + '). Khi ghi, hệ thống ghi nhận vào quá trình công tác với ngày hiệu lực là hôm nay.' });
+  if (diff.missing.length) w.push({ sheet: 'Cán bộ', row: '', msg: diff.missing.length + ' cán bộ hiện có không có trong file (theo mã cán bộ: ' + diff.missing.slice(0, 5).map((o) => o.ho_ten + ' – ' + o.ma_cb).join('; ') + (diff.missing.length > 5 ? '; …' : '') + '). Khi ghi, các cán bộ này bị xóa cùng quá trình công tác. Nếu cán bộ đã chuyển đi, vui lòng giữ dòng và ghi trạng thái "Đã chuyển đi".' });
+  return w;
 }
 function backupDir() { const d = path.join(path.dirname(CFG.DB_PATH), 'backup'); fs.mkdirSync(d, { recursive: true }); return d; }
 function backupTo(file) { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); db.exec("VACUUM INTO '" + file.replace(/'/g, "''") + "'"); }
@@ -294,6 +419,32 @@ function pruneBackups() {
   const fs_ = fs.readdirSync(d).filter((f) => /^truoc-nhap-.*\.db$/.test(f)).sort();
   for (const f of fs_.slice(0, Math.max(0, fs_.length - CFG.KEEP_BACKUPS))) fs.rmSync(path.join(d, f), { force: true });
 }
+
+/* ======================= NÂNG CẤP DỮ LIỆU ======================= */
+// Phiên bản 2.0 lưu can_bo không có mã cán bộ, trạng thái, và chặn trùng họ tên trong một đội.
+// Khi gặp DB cũ: sao lưu, dựng lại bảng can_bo (giữ nguyên id nên phân công không đổi), cấp mã CB0001…, ghi dòng "Bắt đầu theo dõi".
+function migrate() {
+  const cols = db.prepare('PRAGMA table_info(can_bo)').all().map((c) => c.name);
+  if (cols.includes('ma_cb')) return;
+  const n = cnt('SELECT COUNT(*) n FROM can_bo');
+  if (n) backupTo(path.join(backupDir(), 'truoc-nang-cap-' + now_().replace(/[^0-9]/g, '') + '.db'));
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    tx(() => {
+      db.exec(CAN_BO_DDL('can_bo_moi'));
+      db.exec(`INSERT INTO can_bo_moi (id, ma_cb, doi_id, ho_ten, chuc_vu, trang_thai, thu_tu)
+               SELECT id, printf('CB%04d', id), doi_id, ho_ten, chuc_vu, '${DANG}', thu_tu FROM can_bo`);
+      db.exec('DROP TABLE can_bo');
+      db.exec('ALTER TABLE can_bo_moi RENAME TO can_bo');
+      const bad = db.prepare('PRAGMA foreign_key_check').all();
+      if (bad.length) throw new Error('Nâng cấp dữ liệu lỗi khóa ngoại: ' + JSON.stringify(bad.slice(0, 5)));
+      for (const c of db.prepare('SELECT id, doi_id, chuc_vu FROM can_bo').all()) addQt(c.id, 'khoi_tao', null, NOWHERE, at(c.doi_id, c.chuc_vu), { ghiChu: 'Có từ trước khi bổ sung quá trình công tác' }, 'he_thong');
+      log_('he_thong', 'Nâng cấp dữ liệu', 'Bổ sung mã cán bộ (cấp tự động CB0001…), trạng thái và quá trình công tác cho ' + n + ' cán bộ');
+    });
+  } finally { db.exec('PRAGMA foreign_keys = ON'); }
+  if (n) console.log('Đã nâng cấp dữ liệu: cấp mã cho ' + n + ' cán bộ (bản sao lưu trước nâng cấp nằm trong thư mục backup).');
+}
+migrate();
 
 /* ======================= API ======================= */
 const A = { admin: true };
@@ -400,27 +551,75 @@ const API = {
   },
 
   /* ---- cán bộ ---- */
-  apiLuuCanBo(ctx, token, ver, input, cheDo) {
+  // Thêm cán bộ: {ma?, ten, cv, doi, ngay?, soQd?, ghiChu?} – ghi "Tiếp nhận" vào quá trình công tác.
+  // Sửa cán bộ: {id, ma, ten} – chỉ sửa mã và họ tên; đổi đội/chức vụ dùng apiDieuChuyenCanBo để có lịch sử.
+  apiLuuCanBo(ctx, token, ver, input) {
     return tx(() => {
       const me = auth(token, A); checkVer(ver); input = input || {};
       const ten = text_(input.ten, 120); if (!ten) fail('Vui lòng nhập họ tên.');
-      if (!CV[input.cv]) fail('Chức vụ không hợp lệ.');
-      const doi = one('SELECT * FROM doi WHERE id=?', Number(input.doi)); if (!doi) fail('Đội không hợp lệ.');
-      let id = Number(input.id);
-      const dup = 'Đội ' + doi.ten + ' đã có cán bộ tên "' + ten + '".';
+      let ma = maCb_(input.ma), id = Number(input.id);
+      const dup = () => 'Mã cán bộ "' + ma + '" đã được dùng cho cán bộ khác.';
       if (id) {
         const cur = one('SELECT * FROM can_bo WHERE id=?', id); if (!cur) fail('Không tìm thấy cán bộ.');
-        uniq(() => db.prepare('UPDATE can_bo SET ho_ten=?, chuc_vu=?, doi_id=? WHERE id=?').run(ten, input.cv, doi.id, id), dup);
-        if (cur.doi_id !== doi.id) {
-          if (cheDo === 'go') db.prepare('DELETE FROM phan_cong WHERE can_bo_id=?').run(id);
-          log_(me.username, 'Chuyển cán bộ', ten + ': ' + one('SELECT ten FROM doi WHERE id=?', cur.doi_id).ten + ' → ' + doi.ten + (cheDo === 'go' ? ' (gỡ phân công)' : ''));
-        } else log_(me.username, 'Sửa cán bộ', ten);
+        if (!ma) fail('Vui lòng nhập mã cán bộ.');
+        uniq(() => db.prepare('UPDATE can_bo SET ma_cb=?, ho_ten=? WHERE id=?').run(ma, ten, id), dup());
+        const ch = [cur.ma_cb !== ma ? 'mã ' + cur.ma_cb + ' → ' + ma : '', cur.ho_ten !== ten ? 'họ tên ' + cur.ho_ten + ' → ' + ten : ''].filter(Boolean);
+        log_(me.username, 'Sửa cán bộ', ten + ' (' + ma + ')' + (ch.length ? ': ' + ch.join('; ') : ''));
       } else {
+        if (!CV[input.cv]) fail('Chức vụ không hợp lệ.');
+        const doi = one('SELECT * FROM doi WHERE id=?', Number(input.doi)); if (!doi) fail('Đội không hợp lệ.');
+        const ngay = ngay_(input.ngay);
+        if (!ma) ma = nextMaCb(allMaCb());
         const n = cnt('SELECT COUNT(*) n FROM can_bo WHERE doi_id=?', doi.id);
-        id = Number(uniq(() => db.prepare('INSERT INTO can_bo (doi_id, ho_ten, chuc_vu, thu_tu) VALUES (?,?,?,?)').run(doi.id, ten, input.cv, n + 1).lastInsertRowid, dup));
-        log_(me.username, 'Thêm cán bộ', ten + ' (' + doi.ten + ')');
+        id = Number(uniq(() => db.prepare('INSERT INTO can_bo (ma_cb, doi_id, ho_ten, chuc_vu, thu_tu) VALUES (?,?,?,?,?)').run(ma, doi.id, ten, input.cv, n + 1).lastInsertRowid, dup()));
+        addQt(id, 'tiep_nhan', ngay, NOWHERE, at(doi.id, input.cv), qtMeta(input), me.username);
+        log_(me.username, 'Thêm cán bộ', ten + ' (' + ma + ', ' + doi.ten + ')');
       }
-      return { id, ver: bump() };
+      return { id, ma, ver: bump() };
+    });
+  },
+  // Điều chuyển đội và/hoặc thay đổi chức vụ cán bộ đang công tác; với cán bộ đã chuyển đi thì là tiếp nhận trở lại.
+  // input: {doi, cv, ngay, soQd?, ghiChu?}; cheDo = 'go' để gỡ mọi phân công khi chuyển sang đội khác.
+  apiDieuChuyenCanBo(ctx, token, ver, id, input, cheDo) {
+    return tx(() => {
+      const me = auth(token, A); checkVer(ver); input = input || {};
+      const c = one('SELECT * FROM can_bo WHERE id=?', Number(id)); if (!c) fail('Không tìm thấy cán bộ.');
+      if (!CV[input.cv]) fail('Chức vụ không hợp lệ.');
+      const doi = one('SELECT * FROM doi WHERE id=?', Number(input.doi)); if (!doi) fail('Vui lòng chọn đội.');
+      const ngay = ngay_(input.ngay, c.id), m = qtMeta(input);
+      const den = at(doi.id, input.cv);
+      let loai, note = '';
+      if (c.trang_thai !== DANG) loai = 'tiep_nhan';
+      else if (c.doi_id !== doi.id) {
+        loai = 'dieu_chuyen';
+        if (cheDo === 'go') {
+          const n = db.prepare('DELETE FROM phan_cong WHERE can_bo_id=?').run(c.id).changes;
+          if (n) note = ' (gỡ khỏi ' + n + ' chuyên đề)';
+        }
+      } else if (c.chuc_vu !== input.cv) loai = 'chuc_vu';
+      else fail('Đội và chức vụ mới trùng với hiện tại. Vui lòng chọn đội hoặc chức vụ khác.');
+      const tu = c.trang_thai === DANG ? at(c.doi_id, c.chuc_vu) : NOWHERE;
+      addQt(c.id, loai, ngay, tu, den, m, me.username);
+      db.prepare('UPDATE can_bo SET doi_id=?, chuc_vu=?, trang_thai=? WHERE id=?').run(doi.id, input.cv, DANG, c.id);
+      const label = { tiep_nhan: 'Tiếp nhận lại cán bộ', dieu_chuyen: 'Điều chuyển cán bộ', chuc_vu: 'Thay đổi chức vụ' }[loai];
+      log_(me.username, label, c.ho_ten + ' (' + c.ma_cb + '): ' + (tu.doi ? tu.doi + ', ' + CV[tu.cv] + ' → ' : '') + den.doi + ', ' + CV[den.cv] + ', hiệu lực ' + dmy(ngay) + (m.soQd ? ', QĐ ' + m.soQd : '') + note);
+      return { ver: bump() };
+    });
+  },
+  // Cán bộ chuyển khỏi đơn vị (nghỉ hưu, chuyển công tác nơi khác…): giữ hồ sơ và lịch sử, gỡ mọi phân công.
+  apiChuyenDiCanBo(ctx, token, ver, id, input) {
+    return tx(() => {
+      const me = auth(token, A); checkVer(ver); input = input || {};
+      const c = one('SELECT * FROM can_bo WHERE id=?', Number(id)); if (!c) fail('Không tìm thấy cán bộ.');
+      if (c.trang_thai !== DANG) fail('Cán bộ này đã chuyển khỏi đơn vị.');
+      const ngay = ngay_(input.ngay, c.id), m = qtMeta(input);
+      if (!m.lyDo) fail('Vui lòng nhập lý do (ví dụ: nghỉ hưu, chuyển công tác).');
+      const tu = at(c.doi_id, c.chuc_vu);
+      const n = db.prepare('DELETE FROM phan_cong WHERE can_bo_id=?').run(c.id).changes;
+      addQt(c.id, 'chuyen_di', ngay, tu, NOWHERE, m, me.username);
+      db.prepare('UPDATE can_bo SET doi_id=NULL, trang_thai=? WHERE id=?').run(DI, c.id);
+      log_(me.username, 'Cán bộ chuyển khỏi đơn vị', c.ho_ten + ' (' + c.ma_cb + '), ' + tu.doi + ': ' + m.lyDo + ', hiệu lực ' + dmy(ngay) + (m.soQd ? ', QĐ ' + m.soQd : '') + (n ? ' (gỡ khỏi ' + n + ' chuyên đề)' : ''));
+      return { ver: bump() };
     });
   },
   apiXoaCanBo(ctx, token, ver, id) {
@@ -429,7 +628,31 @@ const API = {
       const c = one('SELECT * FROM can_bo WHERE id=?', Number(id)); if (!c) fail('Không tìm thấy cán bộ.');
       const n = cnt('SELECT COUNT(*) n FROM phan_cong WHERE can_bo_id=?', c.id);
       db.prepare('DELETE FROM can_bo WHERE id=?').run(c.id);
-      log_(me.username, 'Xóa cán bộ', c.ho_ten + (n ? ' (gỡ khỏi ' + n + ' chuyên đề)' : ''));
+      log_(me.username, 'Xóa cán bộ', c.ho_ten + ' (' + c.ma_cb + ')' + (n ? ' (gỡ khỏi ' + n + ' chuyên đề)' : ''));
+      return { ver: bump() };
+    });
+  },
+  // Sửa ngày hiệu lực, số quyết định, lý do, ghi chú của một dòng quá trình công tác (không đổi đội/chức vụ).
+  apiSuaQuaTrinh(ctx, token, ver, id, input) {
+    return tx(() => {
+      const me = auth(token, A); checkVer(ver); input = input || {};
+      const r = one('SELECT * FROM qua_trinh_cong_tac WHERE id=?', Number(id)); if (!r) fail('Không tìm thấy dòng quá trình công tác.');
+      const ngay = r.loai === 'khoi_tao' ? null : ngay_(input.ngay), m = qtMeta(input);
+      if (r.loai === 'chuyen_di' && !m.lyDo) fail('Vui lòng nhập lý do.');
+      db.prepare('UPDATE qua_trinh_cong_tac SET ngay=?, so_quyet_dinh=?, ly_do=?, ghi_chu=? WHERE id=?').run(ngay, m.soQd, m.lyDo, m.ghiChu, r.id);
+      const c = one('SELECT ho_ten, ma_cb FROM can_bo WHERE id=?', r.can_bo_id);
+      log_(me.username, 'Sửa quá trình công tác', c.ho_ten + ' (' + c.ma_cb + ')' + (ngay ? ', ngày ' + dmy(ngay) : ''));
+      return { ver: bump() };
+    });
+  },
+  // Xóa dòng ghi sai; không thay đổi đội, chức vụ, trạng thái hiện tại của cán bộ.
+  apiXoaQuaTrinh(ctx, token, ver, id) {
+    return tx(() => {
+      const me = auth(token, A); checkVer(ver);
+      const r = one('SELECT * FROM qua_trinh_cong_tac WHERE id=?', Number(id)); if (!r) fail('Không tìm thấy dòng quá trình công tác.');
+      db.prepare('DELETE FROM qua_trinh_cong_tac WHERE id=?').run(r.id);
+      const c = one('SELECT ho_ten, ma_cb FROM can_bo WHERE id=?', r.can_bo_id);
+      log_(me.username, 'Xóa dòng quá trình công tác', c.ho_ten + ' (' + c.ma_cb + ')' + (r.ngay ? ', ngày ' + dmy(r.ngay) : ''));
       return { ver: bump() };
     });
   },
@@ -448,7 +671,9 @@ const API = {
       const pcs = Array.isArray(input.pc) ? input.pc : [], seen = new Set();
       for (const p of pcs) {
         const b = Number(p && p.cb);
-        if (!one('SELECT id FROM can_bo WHERE id=?', b)) fail('Có cán bộ không hợp lệ.');
+        const x = one('SELECT ho_ten, trang_thai FROM can_bo WHERE id=?', b);
+        if (!x) fail('Có cán bộ không hợp lệ.');
+        if (x.trang_thai !== DANG) fail(x.ho_ten + ' đã chuyển khỏi đơn vị, không thể phân công.');
         if (seen.has(b)) fail('Một cán bộ không thể được phân công hai lần trong cùng một chuyên đề.');
         if (p.vt !== 'c' && p.vt !== 'p') fail('Vai trò không hợp lệ.');
         seen.add(b);
@@ -482,29 +707,55 @@ const API = {
   /* ---- nhập Excel, nhật ký, sao lưu ---- */
   apiKiemTraNhap(ctx, token, data) {
     auth(token, A);
-    const r = parseImport(data);
-    return { errors: r.errors, warnings: r.warnings, stats: r.stats };
+    const r = parseImport(data, { reserved: allMaCb() });
+    const warnings = r.errors.length ? r.warnings : diffWarnings(importDiff(r.model)).concat(r.warnings);
+    return { errors: r.errors, warnings: warnings.slice(0, 300), stats: r.stats };
   },
   apiGhiNhap(ctx, token, data) {
     const me = auth(token, A);
-    const r = parseImport(data);
+    const r = parseImport(data, { reserved: allMaCb() });
     if (r.errors.length) fail('File còn ' + r.errors.length + ' lỗi, chưa thể ghi. Vui lòng sửa file rồi kiểm tra lại.');
     const file = path.join(backupDir(), 'truoc-nhap-' + now_().replace(/[^0-9]/g, '') + '.db');
     if (!fs.existsSync(file)) backupTo(file);
     pruneBackups();
     return tx(() => {
-      for (const t of ['phan_cong', 'chuyen_de_doi', 'chuyen_de', 'can_bo', 'doi', 'phong_ban']) db.exec('DELETE FROM ' + t);
+      // Giữ quá trình công tác của cán bộ có mã trùng với dữ liệu hiện tại (mã cán bộ là khóa nối giữa hai lần nhập).
+      const diff = importDiff(r.model);
+      const oldDoi = new Map(db.prepare('SELECT id, ten FROM doi').all().map((x) => [x.id, norm(x.ten)]));
+      const oldQt = new Map();
+      for (const q_ of db.prepare('SELECT * FROM qua_trinh_cong_tac ORDER BY id').all()) {
+        if (!oldQt.has(q_.can_bo_id)) oldQt.set(q_.can_bo_id, []);
+        oldQt.get(q_.can_bo_id).push(q_);
+      }
+      for (const t of ['phan_cong', 'qua_trinh_cong_tac', 'chuyen_de_doi', 'chuyen_de', 'can_bo', 'doi', 'phong_ban']) db.exec('DELETE FROM ' + t);
       const ids = new Map(); let pt = 0;
       const insPb = db.prepare('INSERT INTO phong_ban (ten, viet_tat, thu_tu) VALUES (?,?,?)');
       const insDoi = db.prepare('INSERT INTO doi (phong_ban_id, ten, thu_tu) VALUES (?,?,?)');
-      const insCb = db.prepare('INSERT INTO can_bo (doi_id, ho_ten, chuc_vu, thu_tu) VALUES (?,?,?,?)');
+      const insCb = db.prepare('INSERT INTO can_bo (ma_cb, doi_id, ho_ten, chuc_vu, trang_thai, thu_tu) VALUES (?,?,?,?,?,?)');
+      const newDoi = new Map();
       for (const p of r.model.pbs) {
         const pid = Number(insPb.run(p.ten, p.vt || p.ten.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 6), ++pt).lastInsertRowid);
         let dt = 0;
         for (const o of p.dois) {
-          const did = Number(insDoi.run(pid, o.ten, ++dt).lastInsertRowid); ids.set(o, did);
-          let ct = 0; for (const c of o.cbs.values()) ids.set(c, Number(insCb.run(did, c.ten, c.cv, ++ct).lastInsertRowid));
+          const did = Number(insDoi.run(pid, o.ten, ++dt).lastInsertRowid); ids.set(o, did); newDoi.set(norm(o.ten), did);
+          let ct = 0; for (const c of o.cbs) ids.set(c, Number(insCb.run(c.ma, did, c.ten, c.cv, DANG, ++ct).lastInsertRowid));
         }
+      }
+      let gt = 0; for (const c of r.model.gone) ids.set(c, Number(insCb.run(c.ma, null, c.ten, c.cv, DI, ++gt).lastInsertRowid));
+      // chép lại lịch sử cũ: id đội cũ được đổi sang id đội mới cùng tên (không còn đội cùng tên thì để trống, vẫn giữ tên)
+      const remap = (oid) => (oid && oldDoi.has(oid) ? newDoi.get(oldDoi.get(oid)) || null : null);
+      const insOld = db.prepare('INSERT INTO qua_trinh_cong_tac (' + QT_COLS + ') VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+      const changed = new Map(diff.changed.map((c) => [c.x, c]));
+      let nMoved = 0;
+      for (const c of r.model.cbs) {
+        const nid = ids.get(c), o = diff.cur.get(norm(c.ma));
+        if (!o) { if (c.tt === DANG) addQt(nid, 'khoi_tao', null, NOWHERE, at(ids.get(c.doi), c.cv), { ghiChu: 'Nhập từ file Excel' }, me.username); continue; }
+        for (const h of oldQt.get(o.id) || []) insOld.run(nid, h.ngay, h.loai, remap(h.tu_doi_id), h.tu_doi, h.tu_phong, h.tu_chuc_vu, remap(h.den_doi_id), h.den_doi, h.den_phong, h.den_chuc_vu, h.so_quyet_dinh, h.ly_do, h.ghi_chu, h.nguoi_ghi, h.ghi_luc);
+        const ch = changed.get(c); if (!ch) continue;
+        const tu = o.trang_thai === DANG ? { id: newDoi.get(norm(o.doi)) || null, doi: o.doi || '', phong: o.phong || '', cv: o.chuc_vu } : NOWHERE;
+        const den = c.tt === DANG ? at(ids.get(c.doi), c.cv) : NOWHERE;
+        addQt(nid, ch.loai, today_(), tu, den, { lyDo: ch.loai === 'chuyen_di' ? 'Cập nhật từ file Excel' : '', ghiChu: 'Cập nhật từ file Excel' }, me.username);
+        nMoved++;
       }
       const insCd = db.prepare('INSERT INTO chuyen_de (ma, ten, linh_vuc, ghi_chu) VALUES (?,?,?,?)');
       const insCdd = db.prepare('INSERT INTO chuyen_de_doi (chuyen_de_id, doi_id, chu_quan, thu_tu) VALUES (?,?,?,?)');
@@ -515,7 +766,8 @@ const API = {
         for (const [cbx, vt] of c.pc) insPc.run(cid, ids.get(cbx), vt);
       }
       const s = r.stats;
-      log_(me.username, 'Nhập dữ liệu từ Excel', s.phong + ' phòng, ' + s.doi + ' đội, ' + s.canBo + ' cán bộ, ' + s.chuyenDe + ' chuyên đề, ' + s.phanCong + ' phân công');
+      log_(me.username, 'Nhập dữ liệu từ Excel', s.phong + ' phòng, ' + s.doi + ' đội, ' + s.canBo + ' cán bộ đang công tác, ' + s.canBoDi + ' cán bộ đã chuyển đi, ' + s.chuyenDe + ' chuyên đề, ' + s.phanCong + ' phân công'
+        + (nMoved ? '; ghi nhận ' + nMoved + ' thay đổi vào quá trình công tác' : '') + (diff.missing.length ? '; xóa ' + diff.missing.length + ' cán bộ không có trong file' : ''));
       return { stats: s, warnings: r.warnings, ver: bump() };
     });
   },

@@ -46,3 +46,28 @@ Ghi lại *vì sao* hệ thống được làm như hiện tại, để người
 ## QĐ-10. Dữ liệu triển khai mới dùng tệp DB mới
 - **Quyết định:** khi lên bản 2.0, đổi `DB_PATH` sang `phancong.db` thay vì migrate `qltl.db`.
 - **Hệ quả:** lúc chuyển đổi có thể quay lại bản cũ (hiện tệp `qltl.db` không còn trên máy chủ). Chưa có cơ chế migration cho các thay đổi schema sau này (xem [03 §3.5](03-co-so-du-lieu.md#35-thay-đổi-schema-migration)).
+
+## QĐ-09. Mã cán bộ là căn cứ phân biệt người; họ tên được trùng (bản 2.1)
+- **Bối cảnh:** bản 2.0 phân biệt cán bộ bằng (đội, họ tên). Hai người trùng tên trong một đội không nhập được. Khi một người chuyển đội thì không còn khóa ổn định để nối dữ liệu giữa các lần nhập Excel.
+- **Quyết định:** thêm `can_bo.ma_cb` (UNIQUE, không phân biệt hoa thường) và bỏ UNIQUE (`doi_id`, `ho_ten`). Mã do đơn vị tự đặt; bỏ trống thì tự cấp `CB0001`… DB cũ được cấp mã theo `id`.
+- **Hệ quả:** nhập Excel nối được với dữ liệu cũ theo mã, nên giữ được lịch sử. Sheet Phân công có thể ghi mã thay cho tên + đội. Các cột mới đặt **cuối** sheet để file theo mẫu cũ vẫn nhập được.
+
+## QĐ-10. Quá trình công tác lưu theo sự kiện, chụp lại tên đội, phòng (bản 2.1)
+- **Bối cảnh:** cần biết cán bộ đã ở đội nào, từ ngày nào, theo quyết định nào. Đội có thể bị đổi tên, bị xóa, hoặc bị cấp id mới sau mỗi lần nhập Excel.
+- **Quyết định:** bảng `qua_trinh_cong_tac`. Mỗi dòng là một sự kiện (tiếp nhận / điều chuyển / thay đổi chức vụ / chuyển khỏi đơn vị), lưu vị trí cũ và mới bằng **cả id lẫn tên** đội, phòng tại thời điểm ghi. Trạng thái hiện tại vẫn nằm ở `can_bo` (`doi_id`, `chuc_vu`, `trang_thai`) để mọi truy vấn cũ không đổi.
+- **Hệ quả:**
+  - Lịch sử không bị sai khi đội đổi tên hay bị xóa (`ON DELETE SET NULL`, tên vẫn còn).
+  - Dữ liệu có từ trước được ghi một dòng “Bắt đầu theo dõi” **không có ngày**. Như vậy không đoán ngày, và vẫn ghi lùi được các điều chuyển xảy ra trước ngày nâng cấp.
+  - Sửa / xóa một dòng lịch sử không làm thay đổi trạng thái hiện tại. Đây là lựa chọn có chủ ý: thao tác đơn giản, đổi lại người dùng phải tự giữ cho lịch sử khớp với trạng thái hiện tại.
+
+## QĐ-11. “Chuyển khỏi đơn vị” thay cho xóa cán bộ (bản 2.1)
+- **Bối cảnh:** xóa cán bộ làm mất cả phân công lẫn lịch sử, trong khi người nghỉ hưu hay chuyển đi vẫn cần tra cứu lại.
+- **Quyết định:** trạng thái `da_chuyen_di` với `doi_id = NULL`, được ràng buộc bằng `CHECK`. Khi chuyển đi, bắt buộc gỡ mọi phân công. Cán bộ đã chuyển đi không được phân công lại, nhưng có thể *tiếp nhận trở lại*. Chức năng xóa vẫn còn, chỉ dùng khi nhập nhầm.
+- **Hệ quả:**
+  - Mọi danh sách, số liệu tính theo đội tự loại người đã chuyển đi, vì họ không còn đội.
+  - Xóa đội không bị chặn bởi người đã rời đội.
+  - Người đã chuyển đi chỉ thấy ở mục riêng trên trang Cơ cấu tổ chức, trong tìm kiếm (có nhãn), và trong file xuất toàn bộ.
+
+## QĐ-12. Ngày hiệu lực không được sau hôm nay (bản 2.1)
+- **Quyết định:** thay đổi có hiệu lực ngay khi lưu, nên ngày hiệu lực ≤ hôm nay và ≥ ngày của lần thay đổi gần nhất.
+- **Hệ quả:** trạng thái hiện tại luôn khớp với dòng lịch sử mới nhất, không cần tác vụ chạy nền để áp dụng quyết định đến hạn. Đổi lại, quyết định ban hành trước phải chờ đến ngày hiệu lực mới ghi (mục 16 ở [09](09-ton-dong.md)).

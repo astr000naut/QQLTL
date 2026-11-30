@@ -106,6 +106,10 @@ details.menu.btn > summary:hover{background:var(--primary-dark)}
 .tag.out{background:var(--surface);color:var(--muted);border-style:dashed;font-weight:500}
 .tag.warn{background:var(--warn-soft);color:var(--warn);border-color:#EBC0BB}
 .tag.ok{background:var(--ok-soft);color:var(--ok);border-color:#B9DEC8}
+.tag.gone{background:var(--surface-2);color:var(--muted);border-color:var(--line)}
+.mcb{color:var(--muted);font-size:13.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.qt td.d{white-space:nowrap;font-variant-numeric:tabular-nums}
+table.qt .arrow{color:var(--muted);padding:0 4px}
 .ma{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 .lbl{color:var(--muted);font-size:14px}
 
@@ -202,7 +206,7 @@ details.xm[open] > summary::before{content:"− "}
 /* ---- Bộ lọc, biểu mẫu ---- */
 .filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
 .filters input[type=search]{flex:1 1 240px}
-input[type=search],input[type=text],input[type=password],input:not([type]),select,textarea{padding:8px 11px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);min-width:0;min-height:40px}
+input[type=search],input[type=text],input[type=password],input[type=date],input:not([type]),select,textarea{padding:8px 11px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);min-width:0;min-height:40px}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft)}
 .check{display:flex;gap:9px;align-items:flex-start;font-size:15px;cursor:pointer}
 .check input{margin:4px 0 0;width:17px;height:17px;flex:none}
@@ -309,7 +313,7 @@ footer.site .wrap{padding-block:12px}
     <a class="brand" href="#tong-quan" aria-label="Về trang chủ"><span class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
       <span><b>Phân công chuyên đề</b><small>Hệ thống tra cứu nội bộ</small></span></a>
     <div class="hsearch" id="hsearchWrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="hsearch" type="search" placeholder="Tìm chuyên đề, cán bộ, đội…" autocomplete="off" aria-label="Tìm kiếm"><div class="drop" id="hdrop" hidden></div></div>
+      <input id="hsearch" type="search" placeholder="Tìm chuyên đề, cán bộ (tên hoặc mã), đội…" autocomplete="off" aria-label="Tìm kiếm"><div class="drop" id="hdrop" hidden></div></div>
     <details class="menu user" id="userMenu"><summary id="whoami"></summary><div class="mlist" id="userList"></div></details>
   </div></div>
   <nav class="main" aria-label="Điều hướng chính"><div class="wrap" id="nav"></div></nav>
@@ -324,7 +328,7 @@ footer.site .wrap{padding-block:12px}
 'use strict';
 /* ===== Trạng thái ===== */
 const CV = {DT:'Đội trưởng', DP:'Đội phó', CB:'Cán bộ'};
-let D = null, PB = [], DOI = [], CB = [], CD = [], token = null, IMP = null;
+let D = null, PB = [], DOI = [], CB = [], CBX = [], CD = [], QT = [], token = null, IMP = null;  // CB: cán bộ đang công tác; CBX: mọi cán bộ (kể cả đã chuyển đi)
 const $ = s=>document.querySelector(s);
 const $$ = s=>[...document.querySelectorAll(s)];
 const esc = s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -354,13 +358,20 @@ async function api(fn, ...args){
   return null;
 }
 const W = (fn, ...args) => api(fn, token, D.ver, ...args);   // thao tác ghi: kèm phiên bản dữ liệu
-function index(){ PB=D.pb; DOI=D.doi; CB=D.cb; CD=D.cd }
+function index(){ PB=D.pb; DOI=D.doi; CBX=D.cb; CB=CBX.filter(c=>!isGone(c)); CD=D.cd; QT=D.qt||[] }
 async function reload(){ const r = await api('apiTaiDuLieu', token); if (r) { D=r; index(); } return !!r }
 async function saved(msg, hash){ if (await reload()) { toast(msg); if (hash && location.hash!=='#'+hash) location.hash = hash; else route(); } }
 function toast(msg){ const t=document.createElement('div'); t.className='toast'; t.setAttribute('role','status'); t.textContent=msg; $('#toastRoot').append(t); setTimeout(()=>t.remove(), 3500) }
 
 /* ===== Truy vấn dữ liệu ===== */
-const pb = id=>PB.find(x=>x.id===id), doi = id=>DOI.find(x=>x.id===id), cb = id=>CB.find(x=>x.id===id), cd = id=>CD.find(x=>x.id===id);
+const pb = id=>PB.find(x=>x.id===id), doi = id=>DOI.find(x=>x.id===id), cb = id=>CBX.find(x=>x.id===id), cd = id=>CD.find(x=>x.id===id);
+const isGone = c=>c.tt==='da_chuyen_di';
+const qtOf = id=>QT.filter(q=>q.cb===id);
+const lastOut = id=>qtOf(id).filter(q=>q.loai==='chuyen_di').pop();
+// tên cán bộ kèm mã khi có người trùng họ tên (dùng cho file Excel, danh sách in)
+const cbName = id=>{const c=cb(id); if(!c) return ''; return CBX.some(x=>x.id!==c.id&&norm(x.ten)===norm(c.ten))?`${c.ten} (${c.ma})`:c.ten};
+const nextMa = ()=>{let n=0; CBX.forEach(c=>{const m=/^CB(\d+)$/i.exec(c.ma); if(m) n=Math.max(n,+m[1])}); return 'CB'+String(n+1).padStart(4,'0')};
+const dmy = s=>s?`${s.slice(8,10)}/${s.slice(5,7)}/${s.slice(0,4)}`:'';
 const ORDER = 'DT DP CB';
 const doiOfPb = id=>DOI.filter(d=>d.pb===id);
 const cbOfDoi = id=>CB.filter(c=>c.doi===id).sort((a,b)=>ORDER.indexOf(a.cv)-ORDER.indexOf(b.cv));
@@ -387,7 +398,8 @@ const TAG_OUT = '<span class="tag out" title="Cán bộ thuộc đội không ph
 const TAG_LEAD = '<span class="tag lead">Chủ trì</span>', TAG_CO = '<span class="tag co">Phối hợp</span>';
 const NO_LEAD = '<span class="tag warn">Chưa có cán bộ chủ trì</span>';
 const peopleInline = (ids,c)=>ids.map(id=>cbLink(id)+(c&&isOut(c,id)?' '+TAG_OUT:'')).join(', ');
-const cvDoi = x=>`${CV[x.cv]}, ${esc(doi(x.doi).ten)}`;
+const cvDoi = x=>isGone(x)?`${CV[x.cv]}, đã chuyển khỏi đơn vị`:`${CV[x.cv]}, ${esc(doi(x.doi).ten)}`;
+const TAG_GONE = '<span class="tag gone">Đã chuyển khỏi đơn vị</span>';
 
 /* Nút thao tác của trang: in, xuất Excel và (quản trị) nhóm cập nhật */
 function actions(o){
@@ -422,7 +434,7 @@ function search(qs){
   const hit=s=>norm(s).includes(n);
   return {
     cd: CD.filter(c=>hit(c.ten)||hit(c.ma)||hit(c.lv)).slice(0,8),
-    cb: CB.filter(c=>hit(c.ten)).slice(0,8),
+    cb: [...CB,...CBX.filter(isGone)].filter(c=>hit(c.ten)||norm(c.ma)===n||hit(c.ma)&&n.length>=3).slice(0,8),
     org: [...PB.filter(p=>hit(p.ten)||hit(p.vt)).map(p=>({k:'pb',x:p})), ...DOI.filter(d=>hit(d.ten)).map(d=>({k:'doi',x:d}))].slice(0,8)
   };
 }
@@ -433,7 +445,7 @@ function resultsHtml(r){
   if(r.cd.length) h+=`<div class="rgroup"><div class="gh">Chuyên đề</div>${r.cd.map(c=>{
     const l=leadsOf(c).map(id=>cb(id).ten).join(', ')||'chưa có';
     return `<a class="ritem" href="#cd-${c.id}"><div class="t">${esc(c.ma)} · ${esc(c.ten)}</div><div class="d">Đội chủ trì: ${esc(doi(c.dois[0]).ten)} · Cán bộ chủ trì: ${esc(l)}</div></a>`}).join('')}</div>`;
-  if(r.cb.length) h+=`<div class="rgroup"><div class="gh">Cán bộ</div>${r.cb.map(c=>`<a class="ritem" href="#cb-${c.id}"><div class="t">${esc(c.ten)}</div><div class="d">${cvDoi(c)} · ${cdOfCb(c.id).length} chuyên đề</div></a>`).join('')}</div>`;
+  if(r.cb.length) h+=`<div class="rgroup"><div class="gh">Cán bộ</div>${r.cb.map(c=>`<a class="ritem" href="#cb-${c.id}"><div class="t">${esc(c.ten)} <span class="mcb">${esc(c.ma)}</span>${isGone(c)?' '+TAG_GONE:''}</div><div class="d">${isGone(c)?`${CV[c.cv]} · chuyển đi ngày ${dmy((lastOut(c.id)||{}).ngay)}`:`${cvDoi(c)} · ${cdOfCb(c.id).length} chuyên đề`}</div></a>`).join('')}</div>`;
   if(r.org.length) h+=`<div class="rgroup"><div class="gh">Phòng, đội</div>${r.org.map(o=>o.k==='pb'
     ?`<a class="ritem" href="#pb-${o.x.id}"><div class="t">${esc(o.x.ten)}</div><div class="d">${doiOfPb(o.x.id).length} đội · ${cdOfPb(o.x.id).length} chuyên đề</div></a>`
     :`<a class="ritem" href="#doi-${o.x.id}"><div class="t">${esc(o.x.ten)}</div><div class="d">${esc(pb(o.x.pb).ten)} · ${cbOfDoi(o.x.id).length} cán bộ · ${cdOfDoi(o.x.id).length} chuyên đề</div></a>`).join('')}</div>`;
@@ -454,8 +466,8 @@ function bindSearch(input, box){
 
 /* ===== Excel ===== */
 const HDR = {
-  coCau:['Phòng','Tên viết tắt','Đội'], canBo:['Họ và tên','Chức vụ','Đội'],
-  chuyenDe:['Mã chuyên đề','Tên chuyên đề','Lĩnh vực','Đội phụ trách (đội ghi đầu tiên là đội chủ trì; nhiều đội cách nhau bằng dấu ;)','Ghi chú'], phanCong:['Mã chuyên đề','Họ và tên','Đội','Vai trò (Chủ trì/Phối hợp)']
+  coCau:['Phòng','Tên viết tắt','Đội'], canBo:['Họ và tên','Chức vụ','Đội (để trống nếu đã chuyển đi)','Mã cán bộ (để trống thì hệ thống tự cấp)','Trạng thái (để trống nếu đang công tác; ghi "Đã chuyển đi" nếu đã chuyển khỏi đơn vị)'],
+  chuyenDe:['Mã chuyên đề','Tên chuyên đề','Lĩnh vực','Đội phụ trách (đội ghi đầu tiên là đội chủ trì; nhiều đội cách nhau bằng dấu ;)','Ghi chú'], phanCong:['Mã chuyên đề','Họ và tên','Đội','Vai trò (Chủ trì/Phối hợp)','Mã cán bộ (nếu ghi thì dùng mã để xác định cán bộ)']
 };
 function needXlsx(){ if(typeof XLSX==='undefined'){ toast('Chưa tải được thư viện Excel. Vui lòng tải lại trang và thử lại.'); return false } return true }
 function saveWorkbook(sheets, file){
@@ -466,28 +478,32 @@ function saveWorkbook(sheets, file){
 }
 const today = ()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`};
 function templateSheets(data){
-  return [['Cơ cấu',[HDR.coCau,...data.coCau],[28,14,30]],['Cán bộ',[HDR.canBo,...data.canBo],[28,14,30]],
-    ['Chuyên đề',[HDR.chuyenDe,...data.chuyenDe],[14,48,20,50,30]],['Phân công',[HDR.phanCong,...data.phanCong],[14,28,30,24]]];
+  return [['Cơ cấu',[HDR.coCau,...data.coCau],[28,14,30]],['Cán bộ',[HDR.canBo,...data.canBo],[28,14,30,16,22]],
+    ['Chuyên đề',[HDR.chuyenDe,...data.chuyenDe],[14,48,20,50,30]],['Phân công',[HDR.phanCong,...data.phanCong],[14,28,30,24,16]]];
 }
 function exportTemplate(){
   saveWorkbook(templateSheets({
     coCau:[['Phòng Nghiệp vụ 1','NV1','Đội 1'],['Phòng Nghiệp vụ 1','','Đội 2']],
-    canBo:[['Nguyễn Văn A','Đội trưởng','Đội 1'],['Trần Thị B','Cán bộ','Đội 1'],['Lê Văn C','Đội phó','Đội 2']],
+    canBo:[['Nguyễn Văn A','Đội trưởng','Đội 1','CB0001',''],['Trần Thị B','Cán bộ','Đội 1','CB0002',''],['Lê Văn C','Đội phó','Đội 2','CB0003',''],['Nguyễn Văn A','Cán bộ','Đội 2','CB0004',''],['Phạm Văn D','Cán bộ','','CB0005','Đã chuyển đi']],
     chuyenDe:[['CĐ-01','Tên chuyên đề ví dụ','Lĩnh vực','Đội 1',''],['CĐ-02','Chuyên đề do Đội 1 chủ trì, Đội 2 phối hợp','','Đội 1; Đội 2','']],
-    phanCong:[['CĐ-01','Nguyễn Văn A','','Chủ trì'],['CĐ-01','Trần Thị B','','Phối hợp'],['CĐ-02','Lê Văn C','Đội 2','Chủ trì']]
+    phanCong:[['CĐ-01','Nguyễn Văn A','Đội 1','Chủ trì','CB0001'],['CĐ-01','Trần Thị B','','Phối hợp',''],['CĐ-02','Lê Văn C','','Chủ trì',''],['CĐ-02','Nguyễn Văn A','','Phối hợp','CB0004']]
   }), 'mau-nhap-phan-cong.xlsx');
 }
 function exportAll(){
   const coCau=[]; PB.forEach(p=>{const ds=doiOfPb(p.id); if(!ds.length) coCau.push([p.ten,p.vt,'']); else ds.forEach(d=>coCau.push([p.ten,p.vt,d.ten]))});
-  const phanCong=[]; CD.forEach(c=>c.pc.forEach(p=>phanCong.push([c.ma,cb(p.cb).ten,doi(cb(p.cb).doi).ten,p.vt==='c'?'Chủ trì':'Phối hợp'])));
-  saveWorkbook(templateSheets({coCau, canBo:CB.map(c=>[c.ten,CV[c.cv],doi(c.doi).ten]),
-    chuyenDe:CD.map(c=>[c.ma,c.ten,c.lv,c.dois.map(d=>doi(d).ten).join('; '),c.mota]), phanCong}), 'phan-cong-toan-bo-'+today()+'.xlsx');
+  const phanCong=[]; CD.forEach(c=>c.pc.forEach(p=>{const x=cb(p.cb); phanCong.push([c.ma,x.ten,doi(x.doi).ten,p.vt==='c'?'Chủ trì':'Phối hợp',x.ma])}));
+  const sheets=templateSheets({coCau, canBo:CBX.map(c=>[c.ten,CV[c.cv],isGone(c)?'':doi(c.doi).ten,c.ma,isGone(c)?'Đã chuyển đi':'']),
+    chuyenDe:CD.map(c=>[c.ma,c.ten,c.lv,c.dois.map(d=>doi(d).ten).join('; '),c.mota]), phanCong});
+  // trang tính chỉ để đọc, bị bỏ qua khi nhập lại (quá trình công tác được giữ theo mã cán bộ)
+  sheets.push(['Quá trình công tác',[['Mã cán bộ','Họ và tên','Ngày hiệu lực','Nội dung','Từ đội','Từ phòng','Chức vụ cũ','Đến đội','Đến phòng','Chức vụ mới','Số quyết định','Lý do','Ghi chú'],
+    ...QT.map(q=>{const c=cb(q.cb)||{};return [c.ma,c.ten,dmy(q.ngay),QT_LABEL[q.loai],q.tu.ten,q.tu.pb,CV[q.tu.cv]||'',q.den.ten,q.den.pb,CV[q.den.cv]||'',q.qd,q.lyDo,q.gc]})],[14,26,14,20,20,24,14,20,24,14,18,26,30]]);
+  saveWorkbook(sheets, 'phan-cong-toan-bo-'+today()+'.xlsx');
 }
 function exportCds(ids, name){
   const list=ids.map(cd).filter(Boolean);
   saveWorkbook([['Chuyên đề',[['Mã chuyên đề','Tên chuyên đề','Lĩnh vực','Đội chủ trì','Đội phối hợp','Thuộc phòng','Cán bộ chủ trì','Cán bộ phối hợp','Ghi chú'],
     ...list.map(c=>[c.ma,c.ten,c.lv,doi(c.dois[0]).ten,c.dois.slice(1).map(d=>doi(d).ten).join('; '),[...new Set(c.dois.map(d=>pb(doi(d).pb).ten))].join('; '),
-      leadsOf(c).map(id=>cb(id).ten).join('; '),cosOf(c).map(id=>cb(id).ten).join('; '),c.mota||''])],[14,50,20,30,30,28,30,40,30]]], name+'-'+today()+'.xlsx');
+      leadsOf(c).map(cbName).join('; '),cosOf(c).map(cbName).join('; '),c.mota||''])],[14,50,20,30,30,28,30,40,30]]], name+'-'+today()+'.xlsx');
 }
 let lastList = [], lastName = 'chuyen-de';
 function exportList(){ exportCds(lastList, lastName) }
@@ -507,7 +523,7 @@ V['tong-quan'] = ()=>{
   return `
   <section class="hero">
     <h1>Tra cứu phân công chuyên đề</h1>
-    <p>Nhập tên hoặc mã chuyên đề, tên cán bộ, tên đội hoặc phòng. Hỗ trợ tìm kiếm không dấu.</p>
+    <p>Nhập tên hoặc mã chuyên đề, tên hoặc mã cán bộ, tên đội hoặc phòng. Hỗ trợ tìm kiếm không dấu.</p>
     <div class="search">${SEARCH_ICON}
       <input id="bigq" type="search" placeholder="Ví dụ: đất đai, CĐ-12, Nguyễn Văn Hùng…" autocomplete="off" aria-label="Tìm kiếm"></div>
     <div class="panel results" id="bigres" hidden></div>
@@ -550,14 +566,43 @@ V['cd'] = id=>{
   </tbody></table></div>`;
 };
 
+/* Quá trình công tác */
+const QT_LABEL = {khoi_tao:'Bắt đầu theo dõi', tiep_nhan:'Tiếp nhận', dieu_chuyen:'Điều chuyển', chuc_vu:'Thay đổi chức vụ', chuyen_di:'Chuyển khỏi đơn vị'};
+const placeHtml = p=>p.ten?`${p.doi&&doi(p.doi)?doiLink(p.doi):esc(p.ten)}${p.pb?` <span class="muted sm">(${esc(p.pb)})</span>`:''}`:'<span class="muted">—</span>';
+function qtContent(q){
+  const A='<span class="arrow">→</span>';
+  switch(q.loai){
+    case 'khoi_tao': return `${esc(CV[q.den.cv]||'')}, ${placeHtml(q.den)}`;
+    case 'tiep_nhan': return `Vào ${placeHtml(q.den)}, ${esc(CV[q.den.cv]||'')}`;
+    case 'dieu_chuyen': return `${placeHtml(q.tu)} ${A} ${placeHtml(q.den)}${q.tu.cv!==q.den.cv?`<div class="line">Chức vụ: ${esc(CV[q.tu.cv]||'')} ${A} ${esc(CV[q.den.cv]||'')}</div>`:`<div class="line muted">Chức vụ: ${esc(CV[q.den.cv]||'')}</div>`}`;
+    case 'chuc_vu': return `${esc(CV[q.tu.cv]||'')} ${A} ${esc(CV[q.den.cv]||'')} <span class="muted sm">(${esc(q.den.ten)})</span>`;
+    case 'chuyen_di': return `Rời ${placeHtml(q.tu)}, ${esc(CV[q.tu.cv]||'')}${q.lyDo?`<div class="line">Lý do: ${esc(q.lyDo)}</div>`:''}`;
+  }
+  return '';
+}
+function qtTable(list, o){
+  o=o||{};
+  if(!list.length) return '<p class="empty">Chưa có thông tin.</p>';
+  const adm=isAdmin()&&!o.noEdit;
+  return `<div class="tw"><table class="rt qt"><thead><tr><th style="width:120px">Ngày hiệu lực</th>${o.who?'<th>Cán bộ</th>':''}<th>Nội dung</th><th>Số quyết định</th><th>Ghi chú</th>${adm?'<th class="noprint"></th>':''}</tr></thead><tbody>
+    ${list.map(q=>`<tr><td class="d" data-label="Ngày hiệu lực">${q.ngay?dmy(q.ngay):`<span class="muted" title="Ghi nhận lúc ${esc(fmtTime(q.luc))}">—</span>`}</td>
+      ${o.who?`<td data-label="Cán bộ">${cbLink(q.cb)} <span class="mcb">${esc((cb(q.cb)||{}).ma)}</span></td>`:''}
+      <td data-label="${esc(QT_LABEL[q.loai])}"><b>${esc(QT_LABEL[q.loai])}</b><div class="line">${qtContent(q)}</div></td>
+      <td data-label="Số quyết định">${esc(q.qd)||'<span class="muted">—</span>'}</td>
+      <td data-label="Ghi chú" style="white-space:pre-wrap">${esc(q.gc)||'<span class="muted">—</span>'}</td>
+      ${adm?`<td class="noprint"><button type="button" class="lnk" onclick="editQt(${q.id})">Sửa</button></td>`:''}</tr>`).join('')}
+  </tbody></table></div>`;
+}
+
 V['cb'] = id=>{
   const c=cb(id); if(!c) return notFound();
+  if(isGone(c)) return goneCbView(c);
   const d=doi(c.doi), list=cdOfCb(c.id).sort((a,b)=>(roleIn(a,c.id)===roleIn(b,c.id))?a.ma.localeCompare(b.ma,'vi',{numeric:true}):roleIn(a,c.id)==='c'?-1:1);
   const nLead=list.filter(x=>roleIn(x,c.id)==='c').length;
   lastList=list.map(x=>x.id); lastName='chuyen-de-'+slug(c.ten);
   const mates=cbOfDoi(d.id).filter(x=>x.id!==c.id);
-  return pagehead(`${crumbCoCau}${SEP}${pbLink(d.pb)}${SEP}${doiLink(d.id)}`, esc(c.ten), `${CV[c.cv]} · ${esc(d.ten)} · ${esc(pb(d.pb).ten)}`,
-    actions({admin:[['Sửa thông tin cán bộ',`editCb(${c.id})`]], excel:1}))+`
+  return pagehead(`${crumbCoCau}${SEP}${pbLink(d.pb)}${SEP}${doiLink(d.id)}`, esc(c.ten), `Mã cán bộ: <b>${esc(c.ma)}</b> · ${CV[c.cv]} · ${esc(d.ten)} · ${esc(pb(d.pb).ten)}`,
+    actions({admin:[['Sửa thông tin cán bộ',`editCb(${c.id})`],['Điều chuyển, thay đổi chức vụ',`moveCb(${c.id})`],['Chuyển khỏi đơn vị',`leaveCb(${c.id})`]], excel:1}))+`
   <section><h2>Được phân công ${list.length} chuyên đề <span class="muted" style="font-weight:400;font-size:16px">(chủ trì ${nLead}, phối hợp ${list.length-nLead})</span></h2>
   ${list.length?`<div class="tw"><table class="rt"><thead><tr><th style="width:84px">Mã</th><th>Tên chuyên đề</th><th>Vai trò</th><th>Đội phụ trách</th><th>Cán bộ cùng phụ trách</th></tr></thead><tbody>
     ${list.map(x=>`<tr data-href="cd-${x.id}"><td class="ma" data-label="Mã">${esc(x.ma)}</td><td class="nolabel" data-label="Chuyên đề"><a href="#cd-${x.id}">${esc(x.ten)}</a></td>
@@ -566,12 +611,21 @@ V['cb'] = id=>{
       <td data-label="Cùng phụ trách">${x.pc.filter(p=>p.cb!==c.id).map(p=>cbLink(p.cb)).join(', ')||'<span class="muted">Không có</span>'}</td></tr>`).join('')}
   </tbody></table></div>`:`<p class="empty">Cán bộ chưa được phân công chuyên đề nào.</p>`}
   </section>
+  <section><h2>Quá trình công tác</h2>${qtTable(qtOf(c.id))}</section>
   <section class="noprint"><h2>Cán bộ cùng đội</h2>${mates.length?memberTable(mates):'<p class="empty">Không có.</p>'}</section>`;
 };
+function goneCbView(c){
+  const q=lastOut(c.id);
+  lastList=[]; lastName='can-bo-'+slug(c.ten);
+  return pagehead(`${crumbCoCau}${SEP}<a href="#co-cau" onclick="setTimeout(()=>{const x=$('#da-chuyen-di details');if(x){x.open=true;x.scrollIntoView()}},50)">Cán bộ đã chuyển khỏi đơn vị</a>`, `${esc(c.ten)} ${TAG_GONE}`,
+    `Mã cán bộ: <b>${esc(c.ma)}</b>${q?` · Trước khi chuyển: ${esc(CV[q.tu.cv]||CV[c.cv])}${q.tu.ten?`, ${esc(q.tu.ten)}`:''} · Chuyển đi ngày ${dmy(q.ngay)}${q.lyDo?` (${esc(q.lyDo)})`:''}`:''}`,
+    actions({admin:[['Sửa thông tin cán bộ',`editCb(${c.id})`],['Tiếp nhận trở lại',`moveCb(${c.id})`]]}))+`
+  <section><h2>Quá trình công tác</h2>${qtTable(qtOf(c.id))}</section>`;
+}
 function memberTable(list, ctx){
-  return `<div class="tw"><table class="rt"><thead><tr><th>Họ và tên</th><th>Chức vụ</th>${ctx&&ctx.showDoi?'<th>Đội</th>':''}<th class="num">Chủ trì</th><th class="num">Phối hợp</th></tr></thead><tbody>
+  return `<div class="tw"><table class="rt"><thead><tr><th style="width:110px">Mã cán bộ</th><th>Họ và tên</th><th>Chức vụ</th>${ctx&&ctx.showDoi?'<th>Đội</th>':''}<th class="num">Chủ trì</th><th class="num">Phối hợp</th></tr></thead><tbody>
     ${list.map(m=>{const ts=ctx?ctx.topics:cdOfCb(m.id);const nc=ts.filter(t=>roleIn(t,m.id)==='c').length,np=ts.filter(t=>roleIn(t,m.id)==='p').length;
-      return `<tr data-href="cb-${m.id}"><td class="nolabel" data-label="Họ và tên">${cbLink(m.id)}</td><td data-label="Chức vụ">${CV[m.cv]}</td>${ctx&&ctx.showDoi?`<td data-label="Đội">${doiLink(m.doi)}</td>`:''}<td class="num" data-label="Chủ trì">${nc}</td><td class="num" data-label="Phối hợp">${np}</td></tr>`}).join('')}
+      return `<tr data-href="cb-${m.id}"><td class="mcb" data-label="Mã cán bộ">${esc(m.ma)}</td><td class="nolabel" data-label="Họ và tên">${cbLink(m.id)}</td><td data-label="Chức vụ">${CV[m.cv]}</td>${ctx&&ctx.showDoi?`<td data-label="Đội">${doiLink(m.doi)}</td>`:''}<td class="num" data-label="Chủ trì">${nc}</td><td class="num" data-label="Phối hợp">${np}</td></tr>`}).join('')}
   </tbody></table></div>`;
 }
 
@@ -587,6 +641,8 @@ V['doi'] = id=>{
   <section><h2>Chuyên đề của đội</h2>${cdTable(topics, d.id)}</section>
   <section><h2>Cán bộ của đội</h2>${mem.length?memberTable(mem,{topics}):'<p class="empty">Đội chưa có cán bộ.</p>'}</section>
   ${outIds.length?`<section><h2>Cán bộ đội khác tham gia</h2>${memberTable(outIds.map(cb),{topics,showDoi:1})}</section>`:''}
+  ${(()=>{const mv=QT.filter(q=>q.loai!=='khoi_tao'&&(q.tu.doi===d.id||q.den.doi===d.id)).sort((a,b)=>(b.ngay||'').localeCompare(a.ngay||'')||b.id-a.id);
+    return mv.length?`<section><details class="xm"><summary>Biến động cán bộ của đội (${mv.length})</summary><div class="xbody" style="margin-top:10px">${qtTable(mv,{who:1,noEdit:1})}</div></details></section>`:''})()}
   ${topics.length&&rows.length?`<section><details class="xm"><summary>Xem dạng bảng chéo (cán bộ × chuyên đề)</summary><div class="xbody" style="margin-top:10px">
     <div class="tw"><table class="matrix"><thead><tr><th>Cán bộ</th>${topics.map(t=>`<th class="c">${cdLink(t.id)}</th>`).join('')}<th class="num">Số chuyên đề</th></tr></thead><tbody>
     ${rows.map(p=>`<tr><td style="white-space:nowrap">${cbLink(p.id)} ${p.doi!==d.id?TAG_OUT:`<span class="muted sm">${CV[p.cv]}</span>`}</td>
@@ -621,13 +677,25 @@ V['co-cau'] = ()=>{
   <div class="grid" style="gap:16px">
   ${PB.map(p=>`<section class="panel org" data-s="${esc(norm(p.ten+' '+p.vt))}">
     <div class="org-h"><div>${pbLink(p.id)}${p.vt?` <span class="muted">(${esc(p.vt)})</span>`:''}</div><div class="muted sm">${doiOfPb(p.id).length} đội · ${memberCount(p.id)} cán bộ · ${cdOfPb(p.id).length} chuyên đề</div></div>
-    ${doiOfPb(p.id).map(d=>{const mem=cbOfDoi(d.id),t=truongOf(d.id);return `<details class="od" data-s="${esc(norm(d.ten+' '+mem.map(m=>m.ten).join(' ')))}"><summary>${doiLink(d.id)}<span class="muted sm">${t?`Đội trưởng: ${esc(t.ten)} · `:''}${mem.length} cán bộ · ${cdOfDoi(d.id).length} chuyên đề</span></summary>
-      <div class="inner">${mem.length?`<div class="tw"><table class="rt"><thead><tr><th>Họ và tên</th><th>Chức vụ</th><th>Chủ trì chuyên đề</th><th>Phối hợp chuyên đề</th></tr></thead><tbody>
-      ${mem.map(c=>`<tr data-s="${esc(norm(c.ten))}"><td class="nolabel" data-label="Họ và tên">${cbLink(c.id)}</td><td data-label="Chức vụ">${CV[c.cv]}</td><td class="cdlist" data-label="Chủ trì">${codes(c,'c')||'<span class="muted">—</span>'}</td><td class="cdlist" data-label="Phối hợp">${codes(c,'p')||'<span class="muted">—</span>'}</td></tr>`).join('')}
+    ${doiOfPb(p.id).map(d=>{const mem=cbOfDoi(d.id),t=truongOf(d.id);return `<details class="od" data-s="${esc(norm(d.ten+' '+mem.map(m=>m.ten+' '+m.ma).join(' ')))}"><summary>${doiLink(d.id)}<span class="muted sm">${t?`Đội trưởng: ${esc(t.ten)} · `:''}${mem.length} cán bộ · ${cdOfDoi(d.id).length} chuyên đề</span></summary>
+      <div class="inner">${mem.length?`<div class="tw"><table class="rt"><thead><tr><th style="width:110px">Mã cán bộ</th><th>Họ và tên</th><th>Chức vụ</th><th>Chủ trì chuyên đề</th><th>Phối hợp chuyên đề</th></tr></thead><tbody>
+      ${mem.map(c=>`<tr data-s="${esc(norm(c.ten+' '+c.ma))}"><td class="mcb" data-label="Mã cán bộ">${esc(c.ma)}</td><td class="nolabel" data-label="Họ và tên">${cbLink(c.id)}</td><td data-label="Chức vụ">${CV[c.cv]}</td><td class="cdlist" data-label="Chủ trì">${codes(c,'c')||'<span class="muted">—</span>'}</td><td class="cdlist" data-label="Phối hợp">${codes(c,'p')||'<span class="muted">—</span>'}</td></tr>`).join('')}
       </tbody></table></div>`:'<p class="empty" style="margin:0">Đội chưa có cán bộ.</p>'}</div></details>`}).join('')||'<p class="empty" style="padding:12px 20px;margin:0">Phòng chưa có đội.</p>'}
   </section>`).join('')}</div>
-  <p class="empty" id="ccnone" hidden>Không tìm thấy phòng, đội hoặc cán bộ phù hợp.</p>`;
+  <p class="empty" id="ccnone" hidden>Không tìm thấy phòng, đội hoặc cán bộ phù hợp.</p>
+  ${goneSection()}`;
 };
+// Cán bộ đã chuyển khỏi đơn vị: vẫn tra cứu được hồ sơ và quá trình công tác
+function goneSection(){
+  const g=CBX.filter(isGone).map(c=>({c,q:lastOut(c.id)||{tu:{},ngay:'',lyDo:''}})).sort((a,b)=>(b.q.ngay||'').localeCompare(a.q.ngay||''));
+  if(!g.length) return '';
+  return `<section id="da-chuyen-di"><details class="xm"><summary>Cán bộ đã chuyển khỏi đơn vị (${g.length})</summary><div class="xbody" style="margin-top:10px"><div class="tw"><table class="rt">
+    <thead><tr><th style="width:110px">Mã cán bộ</th><th>Họ và tên</th><th>Trước khi chuyển</th><th>Ngày chuyển</th><th>Lý do</th></tr></thead><tbody>
+    ${g.map(({c,q})=>`<tr data-href="cb-${c.id}"><td class="mcb" data-label="Mã cán bộ">${esc(c.ma)}</td><td class="nolabel" data-label="Họ và tên">${cbLink(c.id)}</td>
+      <td data-label="Trước khi chuyển">${esc(CV[q.tu.cv]||CV[c.cv])}${q.tu.ten?`, ${esc(q.tu.ten)}`:''}${q.tu.pb?` <span class="muted sm">(${esc(q.tu.pb)})</span>`:''}</td>
+      <td data-label="Ngày chuyển" style="white-space:nowrap">${dmy(q.ngay)||'—'}</td><td data-label="Lý do">${esc(q.lyDo)||'<span class="muted">—</span>'}</td></tr>`).join('')}
+  </tbody></table></div></div></details></section>`;
+}
 
 V['chuyen-de'] = (arg)=>{
   if(!CD.length&&!PB.length) return noData();
@@ -665,7 +733,7 @@ V['nhap-du-lieu'] = ()=>{
   <div class="steps">
     <div class="step ${cls(1)} done"><span class="n">1</span><div><b>Chuẩn bị file</b><div class="sm muted">File gồm 4 trang tính: Cơ cấu, Cán bộ, Chuyên đề, Phân công.</div>
       <div class="row" style="margin-top:8px"><button type="button" class="btn" onclick="exportTemplate()">Tải file mẫu</button>${CD.length||PB.length?'<button type="button" class="btn" onclick="exportAll()">Tải dữ liệu hiện có</button>':''}</div></div></div>
-    <div class="step ${cls(2)}"><span class="n">2</span><div><b>Chọn file để kiểm tra</b><div class="sm muted">Cột “Đội” ở trang tính Phân công chỉ cần điền khi có hai cán bộ trùng họ tên.</div></div></div>
+    <div class="step ${cls(2)}"><span class="n">2</span><div><b>Chọn file để kiểm tra</b><div class="sm muted">Nên ghi “Mã cán bộ” cho từng người: mã giúp phân biệt cán bộ trùng họ tên và giữ quá trình công tác khi nhập lại.</div></div></div>
     <div class="step ${cls(3)}"><span class="n">3</span><div><b>Xem kết quả và ghi dữ liệu</b><div class="sm muted">Nếu có lỗi, sửa trong file Excel rồi chọn lại file.</div></div></div>
   </div>
   <div class="dz" id="dz">Kéo thả file Excel vào đây hoặc <label class="btn" for="xf" style="cursor:pointer">Chọn file…</label>
@@ -676,14 +744,14 @@ function renderImp(){
   const box=$('#impres'); if(!box||!IMP) return;
   const r=IMP.res, s=r.stats, bad=r.errors.length;
   const tbl=list=>`<div class="tw"><table><thead><tr><th>Trang tính</th><th class="num">Dòng</th><th>Nội dung</th></tr></thead><tbody>${list.map(e=>`<tr><td>${esc(e.sheet)}</td><td class="num">${e.row}</td><td>${esc(e.msg)}</td></tr>`).join('')}</tbody></table></div>`;
-  const cmp=[['Phòng',PB.length,s.phong],['Đội',DOI.length,s.doi],['Cán bộ',CB.length,s.canBo],['Chuyên đề',CD.length,s.chuyenDe],['Lượt phân công',totalPc(),s.phanCong]];
+  const cmp=[['Phòng',PB.length,s.phong],['Đội',DOI.length,s.doi],['Cán bộ đang công tác',CB.length,s.canBo],['Cán bộ đã chuyển đi',CBX.length-CB.length,s.canBoDi],['Chuyên đề',CD.length,s.chuyenDe],['Lượt phân công',totalPc(),s.phanCong]];
   box.innerHTML=`<section class="panel" style="margin-top:18px"><div class="row between" style="margin-bottom:12px"><h2 style="margin:0">Kết quả kiểm tra file: ${esc(IMP.name)}</h2>
     <div class="row">${bad?`<span class="tag warn">${bad} lỗi</span>`:'<span class="tag ok">Không có lỗi</span>'}${r.warnings.length?`<span class="tag">${r.warnings.length} cảnh báo</span>`:''}</div></div>
     <div class="tw" style="max-width:520px"><table><thead><tr><th>Nội dung</th><th class="num">Hiện có</th><th class="num">Trong file</th></tr></thead><tbody>
       ${cmp.map(([k,a,b])=>`<tr><td>${k}</td><td class="num">${a}</td><td class="num"><b>${b}</b></td></tr>`).join('')}</tbody></table></div>
     ${bad?`<h3 style="margin-top:18px;color:var(--warn)">Lỗi cần sửa trước khi ghi</h3>${tbl(r.errors)}`:''}
     ${r.warnings.length?`<details style="margin-top:16px" ${bad?'':'open'}><summary style="cursor:pointer;font-weight:600;margin-bottom:8px">Cảnh báo (không ngăn việc ghi dữ liệu)</summary>${tbl(r.warnings)}</details>`:''}
-    ${bad?'':`<label class="check" style="margin-top:18px"><input type="checkbox" id="impAck"> Tôi đã kiểm tra và đồng ý thay thế toàn bộ dữ liệu hiện có (${CD.length} chuyên đề, ${CB.length} cán bộ) bằng dữ liệu trong file.</label>`}
+    ${bad?'':`<label class="check" style="margin-top:18px"><input type="checkbox" id="impAck"> Tôi đã kiểm tra và đồng ý thay thế toàn bộ dữ liệu hiện có (${CD.length} chuyên đề, ${CBX.length} cán bộ) bằng dữ liệu trong file.</label>`}
     <div class="row" style="margin-top:16px;justify-content:flex-end">
       <button type="button" class="btn" id="impCancel">Hủy</button>
       <button type="button" class="btn pri" id="impGo" disabled>Ghi dữ liệu</button></div></section>`;
@@ -862,7 +930,7 @@ document.addEventListener('keydown',e=>{
 });
 window.addEventListener('scroll',()=>{ if($('#adminMenu')&&$('#adminMenu').open) closeMenus() },{passive:true});
 window.addEventListener('hashchange',route);
-async function logout(){ if(token) await rawApi('apiLogout',token); clearToken(); IMP=null; PB=DOI=CB=CD=[]; location.hash='dang-nhap'; route(); }
+async function logout(){ if(token) await rawApi('apiLogout',token); clearToken(); IMP=null; PB=DOI=CB=CBX=CD=QT=[]; location.hash='dang-nhap'; route(); }
 // giữ phiên khi người dùng chỉ đọc (không gọi máy chủ): báo hoạt động tối đa mỗi 60 giây
 let lastPing=0;
 ['click','keydown','scroll'].forEach(ev=>addEventListener(ev,()=>{ if(!token||Date.now()-lastPing<60000) return; lastPing=Date.now(); rawApi('apiPing',token).then(r=>{ if(r&&r.auth){ clearToken(); toast(r.error); route(); } }) },{passive:true}));
@@ -941,7 +1009,7 @@ function editCd(id, presetDoi){
       const r=await W('apiXoaChuyenDe',id); if(r){closeModal(); await saved(`Đã xóa chuyên đề ${c.ma}.`,'chuyen-de')}
     }:null});
   const dois=()=>[st.chu,...st.phoi].filter(Boolean);
-  const selRow=(x,k)=>{const p=cb(x);return `<div class="a"><span class="nm"><b>${esc(p.ten)}</b> <span class="muted sm">${cvDoi(p)}</span> ${!dois().includes(p.doi)?TAG_OUT:''}</span>
+  const selRow=(x,k)=>{const p=cb(x);return `<div class="a"><span class="nm"><b>${esc(p.ten)}</b> <span class="mcb">${esc(p.ma)}</span> <span class="muted sm">${cvDoi(p)}</span> ${!dois().includes(p.doi)?TAG_OUT:''}</span>
     <button type="button" class="lnk" data-mv="${k}:${x}">${k==='lead'?'Chuyển sang phối hợp':'Chuyển sang chủ trì'}</button><button type="button" class="x" data-rm="${k}:${x}" aria-label="Bỏ ${esc(p.ten)}">×</button></div>`};
   const draw=()=>{
     if(st.phoi.includes(st.chu)) st.phoi=st.phoi.filter(x=>x!==st.chu);
@@ -958,9 +1026,9 @@ function editCd(id, presetDoi){
   const drawPick=k=>{
     const q=$('#e_'+k+'q'), box=$('#e_'+k+'p'), qs=norm(q.value.trim());
     if(document.activeElement!==q&&!qs){box.hidden=true;return}
-    const avail=CB.filter(x=>!st.lead.includes(x.id)&&!st.co.includes(x.id)&&(!qs||norm(x.ten).includes(qs)));
+    const avail=CB.filter(x=>!st.lead.includes(x.id)&&!st.co.includes(x.id)&&(!qs||norm(x.ten+' '+x.ma).includes(qs)));
     const ds=dois(), inT=avail.filter(x=>ds.includes(x.doi)), outT=avail.filter(x=>!ds.includes(x.doi));
-    const opt=x=>`<button type="button" class="opt" data-add="${x.id}"><span>${esc(x.ten)}</span><span class="muted sm">${cvDoi(x)}</span></button>`;
+    const opt=x=>`<button type="button" class="opt" data-add="${x.id}"><span>${esc(x.ten)} <span class="mcb">${esc(x.ma)}</span></span><span class="muted sm">${cvDoi(x)}</span></button>`;
     box.innerHTML=(inT.length?`<div class="grp">Thuộc đội phụ trách chuyên đề</div>${inT.map(opt).join('')}`:'')+(outT.length?`<div class="grp">Đội khác</div>${outT.slice(0,qs?60:10).map(opt).join('')}${!qs&&outT.length>10?'<div class="opt muted sm">Nhập tên để tìm thêm cán bộ ở đội khác…</div>':''}`:'')||'<div class="opt muted">Không tìm thấy cán bộ phù hợp.</div>';
     box.hidden=false;
     box.querySelectorAll('[data-add]').forEach(b=>b.onmousedown=e=>{e.preventDefault();st[k].push(+b.dataset.add);q.value='';draw();q.focus()});
@@ -971,29 +1039,103 @@ function editCd(id, presetDoi){
   draw(); armSnapshot(); if(!id) $('#e_ten').focus();
 }
 
+const dateField=(id,label,val,help)=>`<div class="field"><label for="${id}">${label}</label><input id="${id}" type="date" value="${esc(val||today())}" max="${today()}">${help?`<span class="help">${help}</span>`:''}</div>`;
+const qdField=(id,val)=>`<div class="field"><label for="${id}">Số quyết định</label><input id="${id}" value="${esc(val||'')}" placeholder="Ví dụ: 125/QĐ-PA"></div>`;
+// cảnh báo (không chặn) khi đã có cán bộ khác cùng họ tên
+function bindDupName(selfId){
+  const f=()=>{const n=norm($('#c_ten').value.trim()), same=n?CBX.filter(x=>x.id!==selfId&&norm(x.ten)===n):[];
+    $('#c_dup').hidden=!same.length;
+    $('#c_dup').innerHTML=same.length?`<span>Đã có cán bộ cùng họ tên: ${same.map(x=>`<b>${esc(x.ten)}</b> (${esc(x.ma)}, ${cvDoi(x)})`).join('; ')}. Nếu là người khác, vui lòng kiểm tra mã cán bộ để tránh nhầm lẫn.</span>`:''};
+  $('#c_ten').addEventListener('input',f); f();
+}
 function editCb(id, presetDoi){
-  if(!DOI.length){ toast('Vui lòng thêm đội trước khi thêm cán bộ.'); return }
-  const c=id?cb(id):{id:0,ten:'',cv:'CB',doi:presetDoi||DOI[0].id};
-  const n=id?cdOfCb(id).length:0, oldDoi=c.doi;
+  if(!id&&!DOI.length){ toast('Vui lòng thêm đội trước khi thêm cán bộ.'); return }
+  const c=id?cb(id):{id:0,ma:nextMa(),ten:'',cv:'CB',doi:presetDoi||DOI[0].id};
+  const n=id?cdOfCb(id).length:0;
   openModal({title:id?'Sửa thông tin cán bộ':'Thêm cán bộ', saveLabel:id?'Lưu thay đổi':'Thêm cán bộ', body:`
-    <div class="field"><label for="c_ten">Họ và tên <span class="req">*</span></label><input id="c_ten" value="${esc(c.ten)}"></div>
+    <div class="two"><div class="field"><label for="c_ma">Mã cán bộ <span class="req">*</span></label><input id="c_ma" value="${esc(c.ma)}" maxlength="30" autocomplete="off"><span class="help">Không trùng giữa các cán bộ. Gồm chữ, số và . _ / -</span></div>
+    <div class="field"><label for="c_ten">Họ và tên <span class="req">*</span></label><input id="c_ten" value="${esc(c.ten)}"></div></div>
+    <div class="note" id="c_dup" hidden></div>
+    ${id?`<p class="help" style="margin:0">Để chuyển đội, thay đổi chức vụ hoặc ghi nhận cán bộ chuyển khỏi đơn vị, vui lòng dùng chức năng tương ứng trong nút <b>Cập nhật</b> trên trang cán bộ, để hệ thống lưu quá trình công tác.</p>`:`
     <div class="two"><div class="field"><label for="c_cv">Chức vụ <span class="req">*</span></label><select id="c_cv">${Object.entries(CV).map(([k,v])=>`<option value="${k}" ${k===c.cv?'selected':''}>${v}</option>`).join('')}</select></div>
     <div class="field"><label for="c_doi">Đội <span class="req">*</span></label><select id="c_doi">${doiOptions(c.doi)}</select></div></div>
-    <div class="note" id="c_move" hidden><span>Cán bộ này đang được phân công <b>${n}</b> chuyên đề. Khi chuyển sang đội khác:</span>
-      <label class="check"><input type="radio" name="mv" value="giu" checked> Giữ nguyên phân công (cán bộ sẽ được ghi là “Cán bộ đội khác” ở các chuyên đề đó)</label>
-      <label class="check"><input type="radio" name="mv" value="go"> Gỡ cán bộ khỏi tất cả chuyên đề đang phụ trách</label></div>`,
+    <div class="two">${dateField('c_ngay','Ngày tiếp nhận <span class="req">*</span>')}${qdField('c_qd')}</div>`}`,
     onSave:async()=>{
-      const ten=$('#c_ten').value.trim(); if(!ten) return 'Vui lòng nhập họ và tên cán bộ.';
-      const mv=document.querySelector('input[name=mv]:checked');
-      const r=await W('apiLuuCanBo',{id:id||0,ten,cv:$('#c_cv').value,doi:+$('#c_doi').value},mv?mv.value:'giu');
-      if(!r) return false; closeModal(); await saved(id?`Đã cập nhật thông tin cán bộ ${ten}.`:`Đã thêm cán bộ ${ten}.`, id?null:'cb-'+r.id); return true;
+      const ten=$('#c_ten').value.trim(), ma=$('#c_ma').value.trim(); if(!ma) return 'Vui lòng nhập mã cán bộ.'; if(!ten) return 'Vui lòng nhập họ và tên cán bộ.';
+      const input=id?{id,ma,ten}:{ma,ten,cv:$('#c_cv').value,doi:+$('#c_doi').value,ngay:$('#c_ngay').value,soQd:$('#c_qd').value};
+      const r=await W('apiLuuCanBo',input);
+      if(!r) return false; closeModal(); await saved(id?`Đã cập nhật thông tin cán bộ ${ten}.`:`Đã thêm cán bộ ${ten} (mã ${r.ma}).`, id?null:'cb-'+r.id); return true;
     },
     delLabel:'Xóa cán bộ',
     onDelete:id?async()=>{
-      if(!(await confirmBox({title:`Xóa cán bộ ${esc(c.ten)}?`,msg:n?`Cán bộ sẽ bị gỡ khỏi ${n} chuyên đề đang được phân công. Thao tác này không thể hoàn tác.`:'Thao tác này không thể hoàn tác.',ok:'Xóa cán bộ',danger:true}))) return;
-      const r=await W('apiXoaCanBo',id); if(r){closeModal(); await saved(`Đã xóa cán bộ ${c.ten}.`,'doi-'+oldDoi)}
+      if(!(await confirmBox({title:`Xóa cán bộ ${esc(c.ten)}?`,msg:`${isGone(c)?'':'Nếu cán bộ nghỉ hưu hoặc chuyển công tác, vui lòng dùng chức năng <b>Chuyển khỏi đơn vị</b> để giữ lại hồ sơ. '}Chỉ xóa khi cán bộ bị nhập nhầm: hồ sơ, quá trình công tác${n?` và phân công ở ${n} chuyên đề`:''} sẽ bị xóa. Thao tác này không thể hoàn tác.`,ok:'Xóa cán bộ',danger:true}))) return;
+      const r=await W('apiXoaCanBo',id); if(r){closeModal(); await saved(`Đã xóa cán bộ ${c.ten}.`,isGone(c)?'co-cau':'doi-'+c.doi)}
     }:null});
-  if(id) $('#c_doi').onchange=()=>$('#c_move').hidden=!(n&&+$('#c_doi').value!==oldDoi);
+  bindDupName(c.id); armSnapshot();
+}
+// Điều chuyển đội / thay đổi chức vụ (cán bộ đang công tác) hoặc tiếp nhận trở lại (cán bộ đã chuyển đi)
+function moveCb(id){
+  const c=cb(id); if(!c) return; const back=isGone(c);
+  const topics=back?[]:cdOfCb(id), n=topics.length, soleLead=topics.filter(t=>leadsOf(t).length===1&&roleIn(t,id)==='c');
+  const q=back?lastOut(id):null;
+  openModal({title:back?`Tiếp nhận trở lại: ${esc(c.ten)}`:`Điều chuyển, thay đổi chức vụ: ${esc(c.ten)}`, saveLabel:back?'Tiếp nhận':'Lưu điều chuyển', body:`
+    <div class="notice info">${back?`Cán bộ đã chuyển khỏi đơn vị${q?` từ ngày ${dmy(q.ngay)}${q.tu.ten?` (trước đó: ${esc(CV[q.tu.cv]||'')}, ${esc(q.tu.ten)})`:''}`:''}.`:`Hiện tại: <b>${CV[c.cv]}</b>, ${esc(doi(c.doi).ten)} (${esc(pb(doi(c.doi).pb).ten)}) · Mã cán bộ ${esc(c.ma)}`}</div>
+    <div class="two"><div class="field"><label for="m_doi">${back?'Đội tiếp nhận':'Đội mới'} <span class="req">*</span></label><select id="m_doi">${back?'<option value="">— Chọn đội —</option>':''}${doiOptions(back?0:c.doi)}</select></div>
+    <div class="field"><label for="m_cv">Chức vụ <span class="req">*</span></label><select id="m_cv">${Object.entries(CV).map(([k,v])=>`<option value="${k}" ${k===c.cv?'selected':''}>${v}</option>`).join('')}</select></div></div>
+    <div class="two">${dateField('m_ngay','Ngày hiệu lực <span class="req">*</span>','','Không được sau ngày hôm nay.')}${qdField('m_qd')}</div>
+    <div class="field"><label for="m_gc">Ghi chú</label><textarea id="m_gc" rows="2"></textarea></div>
+    ${n?`<div class="note" id="m_move" hidden><span>Cán bộ đang được phân công <b>${n}</b> chuyên đề. Khi chuyển sang đội khác:</span>
+      <label class="check"><input type="radio" name="mv" value="giu" checked> Giữ nguyên phân công (cán bộ được ghi là “Cán bộ đội khác” ở các chuyên đề đó)</label>
+      <label class="check"><input type="radio" name="mv" value="go"> Gỡ cán bộ khỏi tất cả chuyên đề đang phụ trách</label>
+      ${soleLead.length?`<span class="sm" id="m_lead" hidden>Nếu gỡ, các chuyên đề sau sẽ không còn cán bộ chủ trì: ${soleLead.map(t=>`<b>${esc(t.ma)}</b>`).join(', ')}.</span>`:''}</div>`:''}`,
+    onSave:async()=>{
+      const d=+$('#m_doi').value, cv=$('#m_cv').value, ngay=$('#m_ngay').value;
+      if(!d) return 'Vui lòng chọn đội.'; if(!ngay) return 'Vui lòng chọn ngày hiệu lực.';
+      if(!back&&d===c.doi&&cv===c.cv) return 'Vui lòng chọn đội hoặc chức vụ khác với hiện tại.';
+      const mv=document.querySelector('input[name=mv]:checked');
+      const r=await W('apiDieuChuyenCanBo',id,{doi:d,cv,ngay,soQd:$('#m_qd').value,ghiChu:$('#m_gc').value},mv&&d!==c.doi?mv.value:'giu');
+      if(!r) return false; closeModal(); await saved(back?`Đã tiếp nhận trở lại cán bộ ${c.ten}.`:`Đã ghi nhận ${d!==c.doi?'điều chuyển':'thay đổi chức vụ'} cho cán bộ ${c.ten}.`); return true;
+    }});
+  if(n){ const upd=()=>{ $('#m_move').hidden=+$('#m_doi').value===c.doi; if($('#m_lead')) $('#m_lead').hidden=document.querySelector('input[name=mv]:checked').value!=='go' };
+    $('#m_doi').onchange=upd; $$('input[name=mv]').forEach(x=>x.onchange=upd); upd(); }
+  armSnapshot();
+}
+// Cán bộ chuyển khỏi đơn vị: giữ hồ sơ, quá trình công tác; gỡ mọi phân công
+function leaveCb(id){
+  const c=cb(id); if(!c||isGone(c)) return;
+  const topics=cdOfCb(id), soleLead=topics.filter(t=>leadsOf(t).length===1&&roleIn(t,id)==='c');
+  openModal({title:`Chuyển khỏi đơn vị: ${esc(c.ten)}`, saveLabel:'Xác nhận chuyển đi', body:`
+    <div class="notice info">Dùng khi cán bộ nghỉ hưu, chuyển công tác ra ngoài đơn vị, thôi việc… Hồ sơ và quá trình công tác vẫn được lưu, tra cứu được trong mục <b>Cán bộ đã chuyển khỏi đơn vị</b> ở trang Cơ cấu tổ chức.</div>
+    ${topics.length?`<div class="note"><span>Cán bộ sẽ được gỡ khỏi <b>${topics.length}</b> chuyên đề đang phụ trách: ${topics.map(t=>`${esc(t.ma)} (${roleIn(t,id)==='c'?'chủ trì':'phối hợp'})`).join(', ')}.</span>
+      ${soleLead.length?`<span><b>Lưu ý:</b> các chuyên đề sau sẽ không còn cán bộ chủ trì, cần phân công người thay: ${soleLead.map(t=>`<a href="#cd-${t.id}">${esc(t.ma)}</a>`).join(', ')}.</span>`:''}</div>`:''}
+    <div class="field"><label for="l_ly">Lý do <span class="req">*</span></label><input id="l_ly" list="l_lylist" placeholder="Chọn hoặc nhập lý do"><datalist id="l_lylist"><option value="Nghỉ hưu"><option value="Chuyển công tác ra ngoài đơn vị"><option value="Thôi việc"></datalist></div>
+    <div class="two">${dateField('l_ngay','Ngày hiệu lực <span class="req">*</span>','','Không được sau ngày hôm nay.')}${qdField('l_qd')}</div>
+    <div class="field"><label for="l_gc">Ghi chú</label><textarea id="l_gc" rows="2" placeholder="Ví dụ: chuyển đến đơn vị nào"></textarea></div>`,
+    onSave:async()=>{
+      const ly=$('#l_ly').value.trim(), ngay=$('#l_ngay').value; if(!ly) return 'Vui lòng nhập lý do.'; if(!ngay) return 'Vui lòng chọn ngày hiệu lực.';
+      const r=await W('apiChuyenDiCanBo',id,{lyDo:ly,ngay,soQd:$('#l_qd').value,ghiChu:$('#l_gc').value});
+      if(!r) return false; closeModal(); await saved(`Đã ghi nhận cán bộ ${c.ten} chuyển khỏi đơn vị${topics.length?`, gỡ khỏi ${topics.length} chuyên đề`:''}.`); return true;
+    }});
+  armSnapshot();
+}
+// Sửa / xóa một dòng quá trình công tác (không làm thay đổi đội, chức vụ hiện tại)
+function editQt(qid){
+  const q=QT.find(x=>x.id===qid); if(!q) return; const c=cb(q.cb);
+  openModal({title:`Sửa quá trình công tác: ${esc(c.ten)}`, saveLabel:'Lưu thay đổi', body:`
+    <div class="notice info"><b>${esc(QT_LABEL[q.loai])}</b><div>${qtContent(q)}</div></div>
+    <p class="help" style="margin:0">Chỉ sửa được ngày, số quyết định, lý do và ghi chú. Nếu ghi nhầm đội hoặc chức vụ, vui lòng xóa dòng này rồi điều chuyển lại.</p>
+    <div class="two">${q.loai==='khoi_tao'?`<div class="field"><span class="flabel">Ngày hiệu lực</span><span class="muted">Không xác định (dữ liệu có từ trước, ghi nhận lúc ${esc(fmtTime(q.luc))})</span></div>`:dateField('q_ngay','Ngày hiệu lực <span class="req">*</span>',q.ngay)}${qdField('q_qd',q.qd)}</div>
+    ${q.loai==='chuyen_di'?`<div class="field"><label for="q_ly">Lý do <span class="req">*</span></label><input id="q_ly" value="${esc(q.lyDo)}"></div>`:''}
+    <div class="field"><label for="q_gc">Ghi chú</label><textarea id="q_gc" rows="2">${esc(q.gc)}</textarea></div>`,
+    onSave:async()=>{
+      const r=await W('apiSuaQuaTrinh',qid,{ngay:$('#q_ngay')?$('#q_ngay').value:'',soQd:$('#q_qd').value,lyDo:$('#q_ly')?$('#q_ly').value:'',ghiChu:$('#q_gc').value});
+      if(!r) return false; closeModal(); await saved('Đã cập nhật quá trình công tác.'); return true;
+    },
+    delLabel:'Xóa dòng này',
+    onDelete:async()=>{
+      if(!(await confirmBox({title:'Xóa dòng quá trình công tác?',msg:`Chỉ xóa dòng lịch sử “${esc(QT_LABEL[q.loai])}${q.ngay?` ngày ${dmy(q.ngay)}`:''}”. Đội, chức vụ và trạng thái hiện tại của cán bộ không thay đổi.`,ok:'Xóa dòng',danger:true}))) return;
+      const r=await W('apiXoaQuaTrinh',qid); if(r){closeModal(); await saved('Đã xóa dòng quá trình công tác.')}
+    }});
   armSnapshot();
 }
 function editDoi(id, presetPb){

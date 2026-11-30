@@ -10,8 +10,8 @@ Trình duyệt ──HTTPS──▶ nginx (dngnguyen.online, /qltl/) ──HTTP�
 
 | Thành phần | Tệp | Vai trò |
 |---|---|---|
-| Máy chủ | `app/server.js` (~600 dòng) | HTTP server thuần `node:http`; tạo schema SQLite; xác thực; toàn bộ API; kiểm tra và ghi dữ liệu nhập Excel; sao lưu. |
-| Giao diện | `app/public/index.html` (~1.000 dòng) | SPA một tệp gồm HTML, CSS và JS thuần (không framework). Định tuyến bằng `#hash`. Đọc/ghi Excel ngay trên trình duyệt. |
+| Máy chủ | `app/server.js` (~850 dòng) | HTTP server thuần `node:http`; tạo schema SQLite; xác thực; toàn bộ API; kiểm tra và ghi dữ liệu nhập Excel; sao lưu. |
+| Giao diện | `app/public/index.html` (~1.180 dòng) | SPA một tệp gồm HTML, CSS và JS thuần (không framework). Định tuyến bằng `#hash`. Đọc/ghi Excel ngay trên trình duyệt. |
 | Thư viện Excel | `app/public/vendor/xlsx.full.min.js` | SheetJS 0.20.3 (Apache-2.0), phục vụ cục bộ. |
 | Kiểm thử | `app/test.js` | Kiểm thử tích hợp qua HTTP với DB tạm. |
 
@@ -19,12 +19,13 @@ Trình duyệt ──HTTPS──▶ nginx (dngnguyen.online, /qltl/) ──HTTP�
 
 Tệp chia khối bằng các dòng chú thích `/* ===== … ===== */`:
 
-1. **Cấu hình `CFG`**: cổng, đường dẫn DB, thời hạn phiên, giới hạn đăng nhập sai, số bản sao lưu giữ lại.
+1. **Cấu hình `CFG`**: cổng, đường dẫn DB, thời hạn phiên, giới hạn đăng nhập sai, số bản sao lưu giữ lại. Hằng số trạng thái `DANG`/`DI` và `CAN_BO_DDL` (định nghĩa bảng `can_bo`, dùng chung cho tạo mới và nâng cấp).
 2. **Cơ sở dữ liệu**: `CREATE TABLE IF NOT EXISTS …` chạy mỗi lần khởi động (không có công cụ migration riêng, xem [03](03-co-so-du-lieu.md)); câu lệnh chuẩn bị sẵn `q.*`; hàm `tx()` bọc giao dịch `BEGIN IMMEDIATE`.
 3. **Tiện ích**: `UserError` (lỗi hiển thị cho người dùng), `StaleError` (lệch phiên bản), `norm()` (bỏ dấu, chữ thường), `lev()`/`suggest()` (gợi ý tên gần đúng), băm mật khẩu, `curVer/bump/checkVer`.
 4. **Phiên & đăng nhập**: `newSession`, `auth(token, {admin, allowMustChange})`, bộ đếm đăng nhập sai `fails` (giữ trong bộ nhớ).
-5. **Dữ liệu**: `snapshot()` trả toàn bộ dữ liệu ở dạng gọn.
-6. **Nhập Excel**: `parseImport()` kiểm tra và dựng mô hình trong bộ nhớ; sao lưu (`VACUUM INTO`) và dọn bản cũ.
+5. **Dữ liệu**: `snapshot()` trả toàn bộ dữ liệu ở dạng gọn. Các tiện ích quá trình công tác: `ngay_()` kiểm tra ngày hiệu lực, `at()` chụp vị trí (đội, phòng, chức vụ), `addQt()` ghi một dòng, `nextMaCb()` cấp mã.
+6. **Nhập Excel**: `parseImport()` kiểm tra và dựng mô hình trong bộ nhớ; `importDiff()` so sánh cán bộ theo mã với dữ liệu hiện tại; sao lưu (`VACUUM INTO`) và dọn bản cũ.
+6a. **Nâng cấp dữ liệu**: `migrate()` chạy ngay khi nạp mô-đun (xem [03 §3.5](03-co-so-du-lieu.md#35-thay-đổi-schema-migration)).
 7. **API**: đối tượng `API` gồm các hàm `api*`; `runApi()` chuyển ngoại lệ thành JSON.
 8. **Máy chủ HTTP**: phục vụ tệp tĩnh, `/healthz`, `POST /api/<tên>`; tiêu đề bảo mật; `clientIp()`.
 9. **Khởi động**: `ensureUsers()` tạo 2 tài khoản; các cờ dòng lệnh `--khoi-tao`, `--reset-admin`; dọn phiên hết hạn mỗi 10 phút.
@@ -79,7 +80,9 @@ Xem chi tiết ở [05](05-nhap-xuat-excel.md). Tóm tắt: trình duyệt đọ
 Mỗi trang là một hàm `V['<hash>']` trả về chuỗi HTML; `bindView()` gắn sự kiện sau khi vẽ.
 
 ### Các khối mã trong `index.html`
-`Trạng thái` → `Gọi máy chủ` (`api()` xử lý chung các trường hợp `auth`/`mustChange`/`stale`) → `Truy vấn dữ liệu` (hàm tra cứu `cd(), cb(), doi(), pb(), leadsOf(), noLead()`…) → `Mảnh HTML dùng chung` → `Tìm kiếm` → `Excel` → `Các trang` → `Điều hướng` → `Hộp thoại` (`openModal`, `confirmBox`, kiểm tra thay đổi chưa lưu) → các biểu mẫu `editCd/editCb/editDoi/editPb` → `Khởi động`.
+`Trạng thái` → `Gọi máy chủ` (`api()` xử lý chung các trường hợp `auth`/`mustChange`/`stale`) → `Truy vấn dữ liệu` (hàm tra cứu `cd(), cb(), doi(), pb(), leadsOf(), noLead()`…) → `Mảnh HTML dùng chung` → `Tìm kiếm` → `Excel` → `Các trang` → `Điều hướng` → `Hộp thoại` (`openModal`, `confirmBox`, kiểm tra thay đổi chưa lưu) → các biểu mẫu `editCd/editCb/editDoi/editPb`, cùng `moveCb` (điều chuyển / tiếp nhận lại), `leaveCb` (chuyển khỏi đơn vị), `editQt` (sửa dòng quá trình công tác) → `Khởi động`.
+
+Trạng thái cán bộ trên trình duyệt có hai mảng: `CB` chỉ gồm người đang công tác (dùng cho mọi danh sách, số liệu, ô chọn), `CBX` gồm cả người đã chuyển đi (dùng cho `cb(id)`, tìm kiếm, xuất toàn bộ). `QT` là quá trình công tác. Trang cán bộ đã chuyển đi do `goneCbView()` vẽ.
 
 ### Quy ước giao diện
 - Mọi chuỗi từ dữ liệu đều qua `esc()` trước khi chèn HTML.
